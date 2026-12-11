@@ -216,11 +216,12 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
     ...e.itensAdicionais,
   ];
 
+  // Perfis sem acesso a custos recebem os parâmetros ocultos: o preço vem do servidor.
+  if (opcoes.somenteTecnico) return out;
   if (!custosInstalacaoDefinidos(e.parametrosCustos)) {
     erros.push("Custos de instalação não definidos: cadastre-os em Configurações → Custos de instalação (valem para novas propostas) ou na aba Composição de custos desta proposta.");
     return out;
   }
-  if (opcoes.somenteTecnico) return out;
   out.precificacao = capturar(erros, () =>
     precificar({
       itens: out.itens,
