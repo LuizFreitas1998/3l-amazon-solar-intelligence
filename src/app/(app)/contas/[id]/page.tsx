@@ -13,6 +13,7 @@ import { Paperclip, Sparkles } from "lucide-react";
 
 export default async function Conta({ params }: { params: Promise<{ id: string }> }) {
   await exigirSessao("contas");
+  const ia = await iaDisponivel();
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const [c] = await db
@@ -43,14 +44,14 @@ export default async function Conta({ params }: { params: Promise<{ id: string }
         ) : (
           <Selo cor="laranja">Pendente de validação: revise os campos destacados antes de dimensionar</Selo>
         )}
-        {conta.arquivoCaminho && iaDisponivel() && (
+        {conta.arquivoCaminho && ia && (
           <form action={lerComIA}>
             <input type="hidden" name="id" value={conta.id} />
             <button className="btn-secundario"><Sparkles className="h-4 w-4" />Ler com IA</button>
           </form>
         )}
       </div>
-      {!iaDisponivel() && <div className="mb-4"><Aviso tipo="alerta">Leitura automática por IA: depende de credencial (ANTHROPIC_API_KEY). Preenchimento manual ativo.</Aviso></div>}
+      {!ia && <div className="mb-4"><Aviso tipo="alerta">Leitura automática por IA: depende da chave da Anthropic (Configurações → Integrações). Preenchimento manual ativo.</Aviso></div>}
       <form action={salvarConta}>
         <input type="hidden" name="id" value={conta.id} />
         <FormConta dados={conta.dados as DadosConta} confianca={conta.confianca as Record<string, number> | null}>

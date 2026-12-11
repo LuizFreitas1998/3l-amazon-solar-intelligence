@@ -191,6 +191,7 @@ describe("validação de entradas da proposta", async () => {
     e.equipamentos.modulo = { descricao: "Módulo teste", custo: 700, potenciaWp: 585, areaM2: 2.6 };
     e.equipamentos.inversor = { descricao: "Inversor teste", custo: 5000, potenciaKw: 5 };
     e.onGrid.tarifaKwh = 1.1;
+    e.parametrosCustos = { ...e.parametrosCustos, estruturaPorModulo: 120, maoDeObraPorKwp: 450, engenhariaFixa: 900 };
     return e;
   };
   it("estado válido calcula sem pendências", () => {
@@ -205,6 +206,7 @@ describe("validação de entradas da proposta", async () => {
     ["TMA negativa", (e: ReturnType<typeof base>) => { e.premissas.tma = -1; }],
     ["relação DC/AC zero", (e: ReturnType<typeof base>) => { e.onGrid.relacaoDcAcAlvo = 0; }],
     ["custo de módulo negativo", (e: ReturnType<typeof base>) => { e.equipamentos.modulo.custo = -1; }],
+    ["custos de instalação não definidos", (e: ReturnType<typeof base>) => { e.parametrosCustos = Object.fromEntries(Object.keys(e.parametrosCustos).map((k) => [k, 0])) as unknown as typeof e.parametrosCustos; }],
     ["valor nulo vindo do JSON", (e: ReturnType<typeof base>) => { (e.premissas as unknown as Record<string, unknown>).inflacao = null; }],
   ])("recusa %s com mensagem e sem calcular preço", (_n, mut) => {
     const e = base();

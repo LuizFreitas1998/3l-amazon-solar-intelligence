@@ -16,7 +16,7 @@
 3. **Nova proposta** → escolha cliente, tipo (On Grid / Off Grid) e conta validada. Consumo, tipo de ligação e tarifas são preenchidos a partir da conta.
 4. **Consumo e irradiação** → informe 12 valores de HSP com fonte e período (CRESESB manual ou “Importar da NASA POWER”), tarifa, Fio B e enquadramento (GD I / GD II).
 5. **Dimensionamento** → escolha módulo e inversor, ajuste perdas, percentual de atendimento (botões de simulação 50–110 %), DC/AC e simultaneidade. Resultados, balanço mês a mês e memória de cálculo atualizam na hora. No Off Grid, cadastre as cargas, a autonomia e a tecnologia de bateria.
-6. **Composição de custos** (perfis autorizados) → BOM automática a partir do dimensionamento e do banco de equipamentos, parâmetros de custo e itens adicionais.
+6. **Composição de custos** (perfis autorizados) → BOM automática a partir do dimensionamento e do banco de equipamentos, custos de instalação e itens adicionais. Os custos de instalação são premissas da empresa, definidas em **Configurações → Custos de instalação** e copiadas para cada nova proposta; na proposta, podem ser ajustados só para ela. Enquanto não forem definidos, a proposta fica com pendência e não pode ser aprovada.
 7. **Precificação** → tributos/comissões/taxas por base de incidência, margens desejada e mínima, preço negociado e DRE do projeto. Preço abaixo do mínimo gera alerta e, se salvo por quem não é diretoria, a proposta fica **aguardando aprovação de margem**.
 8. **Viabilidade** → premissas, payback simples e descontado, TIR, TIRM, VPL, ROI, IL, B/C, LCOE, CO₂ evitado, fluxo de caixa anual e memória de cálculo. Quando não há retorno no horizonte, o sistema informa “não atingido”.
 9. **Salvar** → recalcula no servidor e grava uma nova versão (histórico de versões).
@@ -29,3 +29,9 @@ Geradas na aprovação da venda pela regra padrão (Configurações). Fluxo: ven
 
 ## Configurações (administrador)
 Usuários e perfis, matriz de permissões, política comercial padrão (margens, tributos, regra de comissão), premissas financeiras (inclusive fator de emissão e sua fonte), texto institucional da proposta, status das integrações e registro de auditoria.
+
+## Leitura automática de contas por IA
+1. Crie uma chave em console.anthropic.com → **API Keys** (conta da empresa; cobrança por uso).
+2. Em **Configurações → Integrações**, cole a chave e clique **Testar e salvar**. A plataforma confere a chave na Anthropic antes de guardar.
+3. Em **Contas de energia → Nova conta**, anexe a fatura (PDF ou foto) com a opção **Ler o documento automaticamente com IA ao salvar** marcada. Em contas já salvas, use **Ler com IA**.
+4. Confira os campos (os de baixa confiança vêm destacados) e clique **Confirmar e validar dados**. Só contas validadas alimentam o dimensionamento.

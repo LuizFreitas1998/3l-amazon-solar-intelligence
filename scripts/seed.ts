@@ -8,9 +8,30 @@ import { eq, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { calcularProposta, estadoInicial, type EstadoProposta } from "../src/lib/proposta";
 import { calcularComissao } from "../src/lib/engine/commissions";
+import type { ParametrosCustos } from "../src/lib/engine/bom";
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO, type DadosConta } from "../src/lib/domain";
 
 const SENHA = process.env.SEED_SENHA ?? "Solar3L@demo2026";
+
+/** Custos de instalação FICTÍCIOS, só para o ambiente de demonstração. Os reais são definidos em Configurações. */
+const CUSTOS_INSTALACAO_DEMO: ParametrosCustos = {
+  estruturaPorModulo: 120,
+  caboSolarPorModulo: 4,
+  precoCaboSolarM: 6.5,
+  conectoresPorModulo: 0.5,
+  precoConectorPar: 18,
+  protecaoDcPorInversor: 650,
+  materiaisAcPorKwp: 180,
+  monitoramento: 0,
+  engenhariaFixa: 900,
+  engenhariaPorKwp: 60,
+  maoDeObraPorKwp: 450,
+  mobilizacao: 400,
+  fretePctKit: 0.03,
+  seguroPctKit: 0.005,
+  administrativoPctDireto: 0.03,
+  garantiaPctKit: 0.01,
+};
 
 async function main() {
   const existe = await db.select().from(schema.usuarios).limit(1);
@@ -89,6 +110,8 @@ async function main() {
     ])
     .returning();
 
+  await db.insert(schema.configuracoes).values({ chave: "custos_instalacao", valor: { valores: CUSTOS_INSTALACAO_DEMO, origem: "demonstracao" } as never });
+
   const hspFicticio = { hsp: [4.2, 4.3, 4.4, 4.3, 4.5, 4.8, 5.0, 5.3, 5.4, 5.1, 4.8, 4.4], fonte: "Valores ilustrativos (fictícios) para demonstração", referencia: "—", atualizadoEm: "2026-12-11", ficticio: true };
   const tarifa = (d: DadosConta) => (d.te! + d.tusd!) / (1 - d.icms! - d.pis! - d.cofins!);
   const fioB = (d: DadosConta) => d.fioB! / (1 - d.icms! - d.pis! - d.cofins!);
@@ -98,6 +121,7 @@ async function main() {
     e.comercial = { ...e.comercial, ...CONFIG_COMERCIAL_PADRAO, comissoesFixas: 0, precoNegociado: null };
     e.premissas = { ...PREMISSAS_PADRAO };
     e.irradiacao = structuredClone(hspFicticio);
+    e.parametrosCustos = { ...CUSTOS_INSTALACAO_DEMO };
     return e;
   }
 

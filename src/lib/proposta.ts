@@ -4,7 +4,7 @@
  */
 import { dimensionarOnGrid, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
 import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
-import { gerarItensOnGrid, PARAMETROS_CUSTOS_PADRAO, type ParametrosCustos } from "./engine/bom";
+import { gerarItensOnGrid, parametrosCustosVazios, custosInstalacaoDefinidos, type ParametrosCustos } from "./engine/bom";
 import { precificar, type ItemCusto, type Percentual, type PrecificacaoResult } from "./engine/pricing";
 import { analisarViabilidade, type ViabilidadeResult } from "./engine/viability";
 import { validarEstado } from "./validacao-proposta";
@@ -98,7 +98,7 @@ export function estadoInicial(tipo: "on_grid" | "off_grid", anoInicio: number): 
     },
     offGrid: { cargas: [], diasAutonomia: 2, tecnologia: "lifepo4", tensaoBancoV: 48, inversorSurto: 2, margemInversor: 1.25, custoEvitadoKwh: 0 },
     equipamentos: { modulo: { descricao: "", custo: 0, potenciaWp: 0, areaM2: 0 }, inversor: { descricao: "", custo: 0, potenciaKw: 0 } },
-    parametrosCustos: { ...PARAMETROS_CUSTOS_PADRAO },
+    parametrosCustos: parametrosCustosVazios(),
     itensAdicionais: [],
     comercial: {
       percentuais: CONFIG_COMERCIAL_PADRAO.percentuais,
@@ -216,6 +216,10 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
     ...e.itensAdicionais,
   ];
 
+  if (!custosInstalacaoDefinidos(e.parametrosCustos)) {
+    erros.push("Custos de instalação não definidos: cadastre-os em Configurações → Custos de instalação (valem para novas propostas) ou na aba Composição de custos desta proposta.");
+    return out;
+  }
   if (opcoes.somenteTecnico) return out;
   out.precificacao = capturar(erros, () =>
     precificar({

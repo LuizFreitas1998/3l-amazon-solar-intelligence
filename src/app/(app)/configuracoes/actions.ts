@@ -6,6 +6,9 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { exigirSessao, auditar } from "@/lib/session";
 import { salvarConfig, lerConfigComercial, lerPremissas } from "@/lib/config";
+import { gravarChaveAnthropic, removerChaveAnthropic } from "@/lib/ai/chave";
+import { testarChave } from "@/lib/ai/conta";
+import { CAMPOS_CUSTOS_INSTALACAO, type ParametrosCustos } from "@/lib/engine/bom";
 import { PERFIS } from "@/lib/permissions";
 import { parseNum } from "@/lib/format";
 import type { BaseComissao } from "@/lib/engine/commissions";
@@ -104,5 +107,40 @@ export async function salvarTextos(fd: FormData) {
   const novo = { institucional: String(fd.get("institucional") ?? ""), garantiaInstalacaoAnos: parseNum(fd.get("garantiaInstalacaoAnos")) || 1 };
   await salvarConfig("textos", novo);
   await auditar(s.uid, "config_textos", "configuracao", null);
+  revalidatePath("/configuracoes");
+}
+
+export async function salvarCustosInstalacao(fd: FormData) {
+  const s = await exigirSessao("configuracoes");
+  const valores = {} as ParametrosCustos;
+  for (const c of CAMPOS_CUSTOS_INSTALACAO) {
+    const bruto = parseNum(fd.get(c.chave));
+    const v = c.percentual ? bruto / 100 : bruto;
+    if (!Number.isFinite(v) || v < 0) return falharUsuario(`${c.rotulo}: informe um valor zero ou positivo.`);
+    if (c.percentual && v >= 1) return falharUsuario(`${c.rotulo}: o percentual deve ser menor que 100 %.`);
+    valores[c.chave] = v;
+  }
+  if (!Object.values(valores).some((v) => v > 0)) return falharUsuario("Informe ao menos um custo de instalação.");
+  const novo = { valores, origem: "usuario" as const };
+  await salvarConfig("custos_instalacao", novo);
+  await auditar(s.uid, "config_custos_instalacao", "configuracao", null, novo);
+  revalidatePath("/configuracoes");
+}
+
+export async function salvarChaveIA(fd: FormData) {
+  const s = await exigirSessao("configuracoes");
+  const chave = String(fd.get("chave") ?? "").trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(chave)) return falharUsuario("Cole a chave completa da Anthropic (começa com sk-ant-).");
+  const problema = await testarChave(chave);
+  if (problema) return falharUsuario(problema);
+  await gravarChaveAnthropic(chave);
+  await auditar(s.uid, "config_chave_ia", "configuracao", null, { final: chave.slice(-4) });
+  revalidatePath("/configuracoes");
+}
+
+export async function removerChaveIA() {
+  const s = await exigirSessao("configuracoes");
+  await removerChaveAnthropic();
+  await auditar(s.uid, "remover_chave_ia", "configuracao", null);
   revalidatePath("/configuracoes");
 }

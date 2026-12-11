@@ -23,24 +23,39 @@ export interface ParametrosCustos {
   garantiaPctKit: number;
 }
 
-export const PARAMETROS_CUSTOS_PADRAO: ParametrosCustos = {
-  estruturaPorModulo: 120,
-  caboSolarPorModulo: 4,
-  precoCaboSolarM: 6.5,
-  conectoresPorModulo: 0.5,
-  precoConectorPar: 18,
-  protecaoDcPorInversor: 650,
-  materiaisAcPorKwp: 180,
-  monitoramento: 0,
-  engenhariaFixa: 900,
-  engenhariaPorKwp: 60,
-  maoDeObraPorKwp: 450,
-  mobilizacao: 400,
-  fretePctKit: 0.03,
-  seguroPctKit: 0.005,
-  administrativoPctDireto: 0.03,
-  garantiaPctKit: 0.01,
-};
+/**
+ * Os valores dos custos de instalação NÃO ficam no código: são premissas da empresa,
+ * definidas em Configurações → Custos de instalação e copiadas para cada nova proposta.
+ */
+export const CAMPOS_CUSTOS_INSTALACAO: { chave: keyof ParametrosCustos; rotulo: string; unidade: string; percentual?: boolean; grupo: "Materiais" | "Serviços" | "Indiretos" }[] = [
+  { chave: "estruturaPorModulo", rotulo: "Estrutura de fixação", unidade: "R$/módulo", grupo: "Materiais" },
+  { chave: "caboSolarPorModulo", rotulo: "Cabo solar", unidade: "m/módulo", grupo: "Materiais" },
+  { chave: "precoCaboSolarM", rotulo: "Preço do cabo solar", unidade: "R$/m", grupo: "Materiais" },
+  { chave: "conectoresPorModulo", rotulo: "Conectores MC4", unidade: "par/módulo", grupo: "Materiais" },
+  { chave: "precoConectorPar", rotulo: "Preço do conector", unidade: "R$/par", grupo: "Materiais" },
+  { chave: "protecaoDcPorInversor", rotulo: "Proteções DC (string box, DPS)", unidade: "R$/inversor", grupo: "Materiais" },
+  { chave: "materiaisAcPorKwp", rotulo: "Materiais AC (cabos, disjuntores, quadro)", unidade: "R$/kWp", grupo: "Materiais" },
+  { chave: "monitoramento", rotulo: "Monitoramento", unidade: "R$/inversor", grupo: "Materiais" },
+  { chave: "engenhariaFixa", rotulo: "Engenharia: parcela fixa (projeto, ART, homologação)", unidade: "R$", grupo: "Serviços" },
+  { chave: "engenhariaPorKwp", rotulo: "Engenharia: parcela variável", unidade: "R$/kWp", grupo: "Serviços" },
+  { chave: "maoDeObraPorKwp", rotulo: "Mão de obra de instalação", unidade: "R$/kWp", grupo: "Serviços" },
+  { chave: "mobilizacao", rotulo: "Mobilização e deslocamento", unidade: "R$", grupo: "Serviços" },
+  { chave: "fretePctKit", rotulo: "Frete", unidade: "% do kit", percentual: true, grupo: "Indiretos" },
+  { chave: "seguroPctKit", rotulo: "Seguro", unidade: "% do kit", percentual: true, grupo: "Indiretos" },
+  { chave: "garantiaPctKit", rotulo: "Reserva de garantia", unidade: "% do kit", percentual: true, grupo: "Indiretos" },
+  { chave: "administrativoPctDireto", rotulo: "Custo administrativo", unidade: "% do custo direto", percentual: true, grupo: "Indiretos" },
+];
+
+/** Parâmetros zerados: usados até a empresa definir os seus. */
+export function parametrosCustosVazios(): ParametrosCustos {
+  return Object.fromEntries(CAMPOS_CUSTOS_INSTALACAO.map((c) => [c.chave, 0])) as unknown as ParametrosCustos;
+}
+
+/** Verdadeiro quando ao menos um custo de instalação foi informado. */
+export function custosInstalacaoDefinidos(p: ParametrosCustos): boolean {
+  return CAMPOS_CUSTOS_INSTALACAO.some((c) => (p[c.chave] ?? 0) > 0);
+}
+
 
 export interface EquipamentoBOM {
   descricao: string;

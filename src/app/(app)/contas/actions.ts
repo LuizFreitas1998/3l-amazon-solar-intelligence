@@ -70,6 +70,14 @@ export async function criarConta(fd: FormData) {
     })
     .returning({ id: schema.contasEnergia.id });
   await auditar(s.uid, "criar", "conta_energia", c.id);
+  if (fd.get("lerIA") === "on" && caminho && mime) {
+    if (!(await iaDisponivel())) return falharUsuario("Conta salva, mas a leitura por IA está indisponível: cadastre a chave em Configurações → Integrações.", `/contas/${c.id}`);
+    try {
+      await aplicarLeituraIA(c.id, s.uid, caminho, mime, dados.referencia ?? null);
+    } catch (e) {
+      return falharUsuario(`Conta salva, mas a leitura por IA falhou: ${mensagemDe(e)} Preencha ou tente “Ler com IA” de novo.`, `/contas/${c.id}`);
+    }
+  }
   redirect(`/contas/${c.id}`);
 }
 
@@ -96,21 +104,23 @@ export async function salvarConta(fd: FormData) {
 export async function lerComIA(fd: FormData) {
   const s = await exigirSessao("contas");
   const id = Number(fd.get("id"));
-  if (!iaDisponivel()) return falharUsuario("Leitura por IA indisponível: configure ANTHROPIC_API_KEY.");
+  if (!(await iaDisponivel())) return falharUsuario("Leitura por IA indisponível: cadastre a chave da Anthropic em Configurações → Integrações.");
   const [c] = await db.select().from(schema.contasEnergia).where(eq(schema.contasEnergia.id, id));
   if (!c?.arquivoCaminho || !c.arquivoMime) return falharUsuario("A conta não tem documento anexado.");
-  const buf = await lerArquivo(c.arquivoCaminho);
-  let extraido: Awaited<ReturnType<typeof extrairContaComIA>>;
   try {
-    extraido = await extrairContaComIA(buf, c.arquivoMime);
+    await aplicarLeituraIA(id, s.uid, c.arquivoCaminho, c.arquivoMime, c.referencia);
   } catch (e) {
     return falharUsuario(mensagemDe(e));
   }
-  const { dados, confianca } = extraido;
+  revalidatePath(`/contas/${id}`);
+}
+
+async function aplicarLeituraIA(id: number, uid: number, caminho: string, mime: string, referenciaAtual: string | null) {
+  const buf = await lerArquivo(caminho);
+  const { dados, confianca } = await extrairContaComIA(buf, mime);
   await db
     .update(schema.contasEnergia)
-    .set({ dados: dados as never, confianca: confianca as never, origem: "ia", status: "pendente_validacao", referencia: dados.referencia ?? c.referencia })
+    .set({ dados: dados as never, confianca: confianca as never, origem: "ia", status: "pendente_validacao", referencia: dados.referencia ?? referenciaAtual })
     .where(eq(schema.contasEnergia.id, id));
-  await auditar(s.uid, "extrair_ia", "conta_energia", id);
-  revalidatePath(`/contas/${id}`);
+  await auditar(uid, "extrair_ia", "conta_energia", id);
 }

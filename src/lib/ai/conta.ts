@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { obterChaveAnthropic } from "./chave";
 import type { DadosConta } from "@/lib/domain";
 
 /**
@@ -9,7 +10,23 @@ import type { DadosConta } from "@/lib/domain";
  * A IA apenas transcreve campos do documento; todos os cálculos continuam no motor determinístico,
  * e o resultado sempre passa por validação humana antes do dimensionamento.
  */
-export const iaDisponivel = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const iaDisponivel = async () => Boolean(await obterChaveAnthropic());
+
+/** Confere se a chave é aceita pela API (consulta o modelo; não consome tokens). */
+export async function testarChave(apiKey: string): Promise<string | null> {
+  try {
+    await new Anthropic({ apiKey }).models.retrieve(MODELO);
+    return null;
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) return "A Anthropic recusou a chave: confira se foi copiada inteira e se está ativa.";
+    if (e instanceof Anthropic.PermissionDeniedError) return "A chave não tem permissão para usar o modelo. Verifique a conta na Anthropic.";
+    if (e instanceof Anthropic.APIConnectionError) return "O servidor não conseguiu acessar api.anthropic.com. Libere a saída de rede do servidor e tente de novo.";
+    if (e instanceof Anthropic.APIError) return `A Anthropic respondeu com erro ${e.status}. Tente de novo em instantes.`;
+    return "Não foi possível testar a chave.";
+  }
+}
+
+const MODELO = "claude-opus-5-5";
 
 const n = z.number().nullable();
 const s = z.string().nullable();
@@ -60,7 +77,9 @@ Regras:
 - Informe em "confianca" um valor de 0 a 1 para cada campo preenchido; use valores baixos para leituras duvidosas.`;
 
 export async function extrairContaComIA(arquivo: Buffer, mime: string) {
-  const client = new Anthropic();
+  const apiKey = await obterChaveAnthropic();
+  if (!apiKey) throw new Error("Leitura por IA indisponível: cadastre a chave da Anthropic em Configurações → Integrações.");
+  const client = new Anthropic({ apiKey });
   const data = arquivo.toString("base64");
   const bloco: Anthropic.ContentBlockParam =
     mime === "application/pdf"
@@ -73,15 +92,19 @@ export async function extrairContaComIA(arquivo: Buffer, mime: string) {
 
   let resposta;
   try {
-    resposta = await client.messages.parse({
-      model: "claude-opus-5-5",
+    resposta = await client.beta.messages.parse({
+      model: MODELO,
       max_tokens: 16000,
       system: INSTRUCOES,
-      output_config: { effort: "medium", format: zodOutputFormat(Esquema) },
+      output_config: { effort: "medium", format: betaZodOutputFormat(Esquema) },
+      // Se o modelo recusar por política, a própria API tenta o modelo substituto padrão.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
       messages: [{ role: "user", content: [bloco, { type: "text", text: "Transcreva os campos desta conta de energia." }] }],
     });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error("Chave ANTHROPIC_API_KEY inválida.");
+    if (e instanceof Anthropic.AuthenticationError) throw new Error("Chave da Anthropic inválida: atualize em Configurações → Integrações.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("O servidor não conseguiu acessar a API da Anthropic. Verifique a saída de rede.");
     if (e instanceof Anthropic.RateLimitError) throw new Error("Limite de uso da IA atingido. Tente novamente em instantes.");
     if (e instanceof Anthropic.APIError) throw new Error(`Falha na leitura por IA (${e.status}).`);
     throw e;

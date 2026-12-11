@@ -2,12 +2,14 @@ import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { exigirSessao } from "@/lib/session";
 import { PERFIS, MATRIZ_PERMISSOES, type Modulo, type Perfil } from "@/lib/permissions";
-import { lerConfigComercial, lerPremissas } from "@/lib/config";
+import { lerConfigComercial, lerPremissas, lerCustosInstalacao } from "@/lib/config";
+import { CAMPOS_CUSTOS_INSTALACAO } from "@/lib/engine/bom";
 import { lerTextos } from "@/lib/textos";
 import { Cabecalho, Selo, Aviso } from "@/components/ui";
 import { BASES_COMISSAO } from "@/lib/engine/commissions";
 import { dataHora } from "@/lib/format";
-import { criarUsuario, alternarUsuario, salvarComercial, salvarPremissas, salvarTextos } from "./actions";
+import { criarUsuario, alternarUsuario, salvarComercial, salvarPremissas, salvarTextos, salvarCustosInstalacao, salvarChaveIA, removerChaveIA } from "./actions";
+import { statusChaveAnthropic } from "@/lib/ai/chave";
 
 const p100 = (v: number) => String(Math.round(v * 10000) / 100).replace(".", ",");
 
@@ -25,13 +27,15 @@ const INTEGRACOES: [string, string][] = [
 
 export default async function Configuracoes() {
   await exigirSessao("configuracoes");
-  const [usuarios, com, prem, textos, log] = await Promise.all([
+  const [usuarios, com, prem, textos, log, custos] = await Promise.all([
     db.select().from(schema.usuarios),
     lerConfigComercial(),
     lerPremissas(),
     lerTextos(),
     db.select({ a: schema.auditoria, nome: schema.usuarios.nome }).from(schema.auditoria).leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.auditoria.usuarioId)).orderBy(desc(schema.auditoria.criadoEm)).limit(30),
+    lerCustosInstalacao(),
   ]);
+  const chaveIA = await statusChaveAnthropic();
   const modulos = Object.keys(MATRIZ_PERMISSOES) as Modulo[];
   return (
     <>
@@ -91,6 +95,31 @@ export default async function Configuracoes() {
           <button className="btn-primario col-span-2">Salvar premissas</button>
         </form>
 
+        <form id="custos-instalacao" action={salvarCustosInstalacao} className="card space-y-4 xl:col-span-2">
+          <div>
+            <h2 className="font-semibold">Custos de instalação (premissas da empresa)</h2>
+            <p className="text-sm text-suave">Definidos por você e copiados para cada nova proposta. Propostas existentes mantêm os valores com que foram criadas e podem ser ajustadas na aba Composição de custos.</p>
+          </div>
+          {custos.origem === null && <Aviso tipo="alerta">Custos de instalação ainda não definidos. Enquanto não forem cadastrados, as novas propostas ficam com a pendência &quot;Custos de instalação não definidos&quot; e não podem ser aprovadas.</Aviso>}
+          {custos.origem === "demonstracao" && <Aviso tipo="alerta">Os valores abaixo são fictícios, do ambiente de demonstração. Substitua pelos custos reais da 3L Amazon e salve.</Aviso>}
+          {custos.origem === "usuario" && custos.atualizadoEm && <p className="text-xs text-suave">Última atualização: {dataHora(custos.atualizadoEm)}.</p>}
+          {(["Materiais", "Serviços", "Indiretos"] as const).map((g) => (
+            <fieldset key={g}>
+              <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-suave">{g}</legend>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {CAMPOS_CUSTOS_INSTALACAO.filter((c) => c.grupo === g).map((c) => {
+                  const v = custos.valores[c.chave] ?? 0;
+                  return (
+                    <label key={c.chave} className="block"><span className="rotulo">{c.rotulo} <span className="opacity-60">({c.unidade})</span></span>
+                      <input name={c.chave} defaultValue={c.percentual ? p100(v) : String(v).replace(".", ",")} inputMode="decimal" className="input" required /></label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
+          <button className="btn-primario">Salvar custos de instalação</button>
+        </form>
+
         <form action={salvarTextos} className="card space-y-3">
           <h2 className="font-semibold">Personalização da proposta</h2>
           <label className="block"><span className="rotulo">Apresentação institucional</span><textarea name="institucional" defaultValue={textos.institucional} className="input min-h-28" /></label>
@@ -102,10 +131,27 @@ export default async function Configuracoes() {
           <h2 className="mb-3 font-semibold">Integrações</h2>
           <table className="tabela text-sm"><tbody>
             {INTEGRACOES.map(([n, st]) => (
-              <tr key={n}><td>{n}</td><td>{n.startsWith("Leitura") ? (process.env.ANTHROPIC_API_KEY ? <Selo cor="verde">Configurada</Selo> : <Selo cor="amarelo">Depende de credencial</Selo>) : <span className="text-xs text-suave">{st}</span>}</td></tr>
+              <tr key={n}><td>{n}</td><td>{n.startsWith("Leitura") ? (chaveIA.fonte ? <Selo cor="verde">Ativa</Selo> : <Selo cor="amarelo">Depende de credencial</Selo>) : <span className="text-xs text-suave">{st}</span>}</td></tr>
             ))}
           </tbody></table>
           <p className="mt-2 text-xs text-suave">Nenhuma integração externa é simulada: as que dependem de credenciais aparecem como pendentes.</p>
+          <div id="chave-ia" className="mt-4 space-y-3 border-t border-borda pt-4">
+            <h3 className="text-sm font-semibold">Leitura automática de contas por IA (Claude, da Anthropic)</h3>
+            {chaveIA.fonte === "ambiente" && <Aviso tipo="ok">Ativa: chave definida no servidor (variável ANTHROPIC_API_KEY), terminada em …{chaveIA.final}. Para trocar, altere a variável no servidor.</Aviso>}
+            {chaveIA.fonte === "configuracoes" && <Aviso tipo="ok">Ativa: chave cadastrada aqui, terminada em …{chaveIA.final}. Ela fica guardada cifrada e nunca é exibida.</Aviso>}
+            {chaveIA.ilegivel && <Aviso tipo="alerta">A chave cadastrada não pode mais ser lida (o segredo do servidor mudou). Cadastre-a de novo.</Aviso>}
+            {chaveIA.fonte !== "ambiente" && (
+              <form action={salvarChaveIA} className="flex flex-wrap items-end gap-2">
+                <label className="block min-w-64 flex-1"><span className="rotulo">{chaveIA.fonte ? "Substituir chave" : "Chave da API da Anthropic"}</span>
+                  <input name="chave" type="password" autoComplete="off" placeholder="sk-ant-…" className="input" required /></label>
+                <button className="btn-primario">Testar e salvar</button>
+              </form>
+            )}
+            {chaveIA.fonte === "configuracoes" && (
+              <form action={removerChaveIA}><button className="btn-secundario text-xs">Remover chave</button></form>
+            )}
+            <p className="text-xs text-suave">Crie a chave em console.anthropic.com → API Keys (a cobrança é por uso, na conta da empresa na Anthropic). A IA só transcreve a fatura; todos os cálculos continuam no motor da plataforma e a conta sempre passa pela sua validação.</p>
+          </div>
         </section>
 
         <section className="card xl:col-span-2 overflow-x-auto">

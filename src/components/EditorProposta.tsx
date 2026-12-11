@@ -8,6 +8,7 @@ import { CATEGORIAS, type BaseIncidencia, type CategoriaCusto, type Percentual }
 import type { CalcStep } from "@/lib/engine/finance";
 import { moeda, num, pct, int, anos } from "@/lib/format";
 import { CampoNum, CampoSel } from "./Campos";
+import { CAMPOS_CUSTOS_INSTALACAO } from "@/lib/engine/bom";
 import { GraficoConsumoGeracao, GraficoFluxo } from "./Graficos";
 import { Aviso, Kpi } from "./ui";
 import { salvarProposta } from "@/app/(app)/propostas/actions";
@@ -367,19 +368,15 @@ function AbaCargas({ e, up, ro }: { e: EstadoProposta; up: Up; ro: boolean }) {
 
 function AbaCustos({ e, r, up, ro }: { e: EstadoProposta; r: ResultadoProposta; up: Up; ro: boolean }) {
   const p = e.parametrosCustos;
-  const campos: [keyof typeof p, string, string, boolean?][] = [
-    ["estruturaPorModulo", "Estrutura", "R$/módulo"], ["caboSolarPorModulo", "Cabo solar", "m/módulo"], ["precoCaboSolarM", "Preço do cabo", "R$/m"],
-    ["conectoresPorModulo", "Conectores", "par/módulo"], ["precoConectorPar", "Preço conector", "R$/par"], ["protecaoDcPorInversor", "Proteções DC", "R$/inversor"],
-    ["materiaisAcPorKwp", "Materiais AC", "R$/kWp"], ["monitoramento", "Monitoramento", "R$/inversor"], ["engenhariaFixa", "Engenharia fixa", "R$"],
-    ["engenhariaPorKwp", "Engenharia", "R$/kWp"], ["maoDeObraPorKwp", "Mão de obra", "R$/kWp"], ["mobilizacao", "Mobilização", "R$"],
-    ["fretePctKit", "Frete", "% do kit", true], ["seguroPctKit", "Seguro", "% do kit", true], ["garantiaPctKit", "Reserva de garantia", "% do kit", true], ["administrativoPctDireto", "Administrativo", "% do direto", true],
-  ];
+  const campos = CAMPOS_CUSTOS_INSTALACAO.map((c) => [c.chave, c.rotulo, c.unidade, c.percentual] as const);
+
   const pr = r.precificacao;
   return (
     <div className="space-y-6">
       <div className="card">
-        <div className="mb-3 text-sm font-semibold">Parâmetros de composição</div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
+        <div className="mb-1 text-sm font-semibold">Custos de instalação desta proposta</div>
+        <p className="mb-3 text-xs text-suave">Copiados das premissas da empresa (Configurações → Custos de instalação) quando a proposta foi criada. Alterações aqui valem só para esta proposta.</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
           {campos.map(([k, n, u, ehPct]) => (
             <CampoNum key={k} rotulo={n} unidade={u} percentual={ehPct} casas={2} valor={p[k]} desabilitado={ro} onChange={(v) => up((x) => { x.parametrosCustos[k] = v; return x; })} />
           ))}

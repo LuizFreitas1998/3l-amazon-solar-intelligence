@@ -11,7 +11,7 @@
 | `DATABASE_URL` | sim | String de conexão PostgreSQL. No Supabase: *Project Settings → Database → Connection string* (modo **Session**, porta 5432). |
 | `SESSION_SECRET` | sim | Segredo para assinar a sessão. Gere com `openssl rand -base64 32`. |
 | `STORAGE_DIR` | não | Pasta dos documentos enviados (contas de energia). Padrão `./storage`. |
-| `ANTHROPIC_API_KEY` | não | Habilita “Ler com IA” nas contas de energia. Sem ela, a leitura é manual. |
+| `ANTHROPIC_API_KEY` | não | Habilita a leitura de contas por IA. Alternativa sem mexer no servidor: cadastrar a chave em Configurações → Integrações (fica cifrada no banco com `SESSION_SECRET`). A variável de ambiente tem prioridade. O servidor precisa de saída de rede para `api.anthropic.com`. |
 | `SEED_SENHA` | não | Senha dos usuários demo criados pelo seed. |
 
 ## Passo a passo

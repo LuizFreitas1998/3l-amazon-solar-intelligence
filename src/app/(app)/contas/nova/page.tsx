@@ -8,6 +8,7 @@ import { iaDisponivel } from "@/lib/ai/conta";
 
 export default async function NovaConta({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
   await exigirSessao("contas");
+  const ia = await iaDisponivel();
   const { cliente } = await searchParams;
   const [clientes, ucs] = await Promise.all([
     db.select({ id: schema.clientes.id, nome: schema.clientes.nome }).from(schema.clientes).orderBy(asc(schema.clientes.nome)),
@@ -37,10 +38,10 @@ export default async function NovaConta({ searchParams }: { searchParams: Promis
             <input type="file" name="arquivo" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" capture="environment" className="input" />
           </div>
           <div className="md:col-span-3">
-            {iaDisponivel() ? (
-              <Aviso tipo="info">Leitura automática por IA disponível: salve a conta com o documento anexado e use “Ler com IA” na tela seguinte. Os dados extraídos sempre passam por validação.</Aviso>
+            {ia ? (
+              <div className="space-y-2"><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="lerIA" defaultChecked className="h-4 w-4 accent-laranja-500" />Ler o documento automaticamente com IA ao salvar</label><Aviso tipo="info">A IA transcreve os campos da fatura anexada; nada é calculado por ela. Os dados extraídos ficam pendentes até você conferir e validar.</Aviso></div>
             ) : (
-              <Aviso tipo="alerta"><b>Leitura automática por IA: depende de credencial.</b> Configure ANTHROPIC_API_KEY no servidor para habilitar. Até lá, preencha os campos manualmente; o documento original fica arquivado.</Aviso>
+              <Aviso tipo="alerta"><b>Leitura automática por IA: depende de credencial.</b> Cadastre a chave da Anthropic em Configurações → Integrações para habilitar. Até lá, preencha os campos manualmente; o documento original fica arquivado.</Aviso>
             )}
           </div>
         </div>
