@@ -1,4 +1,6 @@
-import { pgTable, serial, text, integer, boolean, timestamp, jsonb, doublePrecision, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, jsonb, doublePrecision, uniqueIndex, customType } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const usuarios = pgTable(
   "usuarios",
@@ -161,4 +163,14 @@ export const configuracoes = pgTable("configuracoes", {
   chave: text("chave").primaryKey(),
   valor: jsonb("valor").notNull(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Documentos enviados (contas de energia), guardados no próprio banco: não dependem de disco do servidor. */
+export const arquivos = pgTable("arquivos", {
+  id: text("id").primaryKey(),
+  pasta: text("pasta").notNull(),
+  mime: text("mime").notNull(),
+  tamanho: integer("tamanho").notNull(),
+  dados: bytea("dados").notNull(),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });

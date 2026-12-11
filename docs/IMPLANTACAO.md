@@ -1,5 +1,15 @@
 # Implantação e hospedagem
 
+## Render (recomendado)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/LuizFreitas1998/3l-amazon-solar-intelligence)
+
+O arquivo `render.yaml` cria o site (Docker, região Virginia) e o banco PostgreSQL; `SESSION_SECRET` é gerado automaticamente e as migrações rodam a cada início. Custo de referência: site US$ 7/mês + banco US$ 6/mês + disco do banco (US$ 0,30/GB/mês).
+1. Crie conta em render.com entrando com o GitHub e autorize o app do Render no repositório (é privado).
+2. Clique no botão acima, confirme os nomes e o plano e clique **Deploy Blueprint**.
+3. Ao terminar, abra o endereço `https://….onrender.com`: a primeira tela pede para criar o administrador principal.
+4. Em Configurações, cadastre custos de instalação, premissas, usuários e (opcional) a chave da Anthropic.
+Domínio próprio (ex.: solar.3lamazon.com.br): Render → serviço → Settings → Custom Domains.
+
 ## Requisitos
 - Node.js 22 ou superior
 - PostgreSQL 15+ (local, Supabase, Neon, RDS etc.)
@@ -10,7 +20,7 @@
 |---|---|---|
 | `DATABASE_URL` | sim | String de conexão PostgreSQL. No Supabase: *Project Settings → Database → Connection string* (modo **Session**, porta 5432). |
 | `SESSION_SECRET` | sim | Segredo para assinar a sessão. Gere com `openssl rand -base64 32`. |
-| `STORAGE_DIR` | não | Pasta dos documentos enviados (contas de energia). Padrão `./storage`. |
+| `STORAGE_DIR` | não | Só para anexos antigos gravados em disco. Novos anexos ficam no banco (tabela `arquivos`). |
 | `ANTHROPIC_API_KEY` | não | Habilita a leitura de contas por IA. Alternativa sem mexer no servidor: cadastrar a chave em Configurações → Integrações (fica cifrada no banco com `SESSION_SECRET`). A variável de ambiente tem prioridade. O servidor precisa de saída de rede para `api.anthropic.com`. |
 | `SEED_SENHA` | não | Senha dos usuários demo criados pelo seed. |
 
@@ -23,7 +33,7 @@ npm run build
 npm start                # porta 3000 (PORT=xxxx para mudar)
 ```
 
-Para produção, **não rode o seed**; crie o primeiro administrador com:
+Para produção, **não rode o seed**. Com o banco vazio, a tela de login mostra **Primeiro acesso** para criar o administrador principal. Alternativa por linha de comando:
 ```bash
 node -e "require('bcryptjs').hash(process.argv[1],12).then(console.log)" 'SENHA-FORTE'
 psql "$DATABASE_URL" -c "insert into usuarios (nome,email,perfil,senha_hash) values ('Seu Nome','voce@3lamazon.com.br','administrador','<hash>')"
@@ -36,4 +46,4 @@ psql "$DATABASE_URL" -c "insert into usuarios (nome,email,perfil,senha_hash) val
 
 ## Backup
 - Banco: backups automáticos do Supabase (ou `pg_dump` agendado).
-- Documentos: copiar `STORAGE_DIR` diariamente.
+- Documentos: ficam no próprio banco; o backup do banco já os inclui.

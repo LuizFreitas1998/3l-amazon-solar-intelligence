@@ -1,0 +1,26 @@
+# Implantação no Render (Blueprint): cria o site e o banco PostgreSQL.
+# Botão: https://render.com/deploy?repo=https://github.com/LuizFreitas1998/3l-amazon-solar-intelligence
+services:
+  - type: web
+    name: 3l-solar-intelligence
+    runtime: docker
+    region: virginia
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/saude
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: 3l-solar-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+
+databases:
+  - name: 3l-solar-db
+    plan: 0.1c-256mb
+    region: virginia
+    databaseName: solar
+    user: solar
+    diskSizeGB: 1

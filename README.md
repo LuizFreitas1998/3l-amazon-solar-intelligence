@@ -1,5 +1,7 @@
 # 3L Amazon Solar Intelligence
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/LuizFreitas1998/3l-amazon-solar-intelligence) · ver [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md)
+
 Plataforma de engenharia fotovoltaica, orçamento, vendas e viabilidade financeira da 3L Amazon.
 
 **Estado atual: Fase 1 (MVP).** Leitura e validação da conta de energia, dimensionamento On Grid e Off Grid, composição de custos (BOM automática), motor de precificação por base de incidência, comissões, viabilidade financeira de até 30 anos com memória de cálculo, e proposta em PDF nas versões comercial e gerencial.

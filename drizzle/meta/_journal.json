@@ -8,6 +8,13 @@
       "when": 1796953918471,
       "tag": "0000_pretty_shard",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797019271881,
+      "tag": "0001_arquivos",
+      "breakpoints": true
     }
   ]
 }
