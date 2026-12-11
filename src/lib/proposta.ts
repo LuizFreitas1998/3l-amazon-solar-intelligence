@@ -1,0 +1,285 @@
+/**
+ * Estado de uma proposta e cálculo completo (dimensionamento → BOM → precificação → viabilidade).
+ * Puro e determinístico: roda no navegador (pré-visualização) e no servidor (valor oficial gravado).
+ */
+import { dimensionarOnGrid, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
+import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
+import { gerarItensOnGrid, PARAMETROS_CUSTOS_PADRAO, type ParametrosCustos } from "./engine/bom";
+import { precificar, type ItemCusto, type Percentual, type PrecificacaoResult } from "./engine/pricing";
+import { analisarViabilidade, type ViabilidadeResult } from "./engine/viability";
+import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO, type PremissasFinanceiras } from "./domain";
+
+export interface EquipSel {
+  id?: number;
+  descricao: string;
+  custo: number;
+  potenciaWp?: number;
+  areaM2?: number;
+  potenciaKw?: number;
+  capacidadeKwh?: number;
+  tensaoV?: number;
+  garantiaAnos?: number;
+}
+
+export interface EstadoProposta {
+  tipo: "on_grid" | "off_grid";
+  irradiacao: { hsp: number[]; fonte: string; referencia: string; atualizadoEm: string; ficticio?: boolean };
+  consumoMensal: number[];
+  onGrid: {
+    perdas: Perdas;
+    percentualCompensacao: number;
+    tipoLigacao: TipoLigacao;
+    descontarDisponibilidade: boolean;
+    relacaoDcAcAlvo: number;
+    fatorOcupacaoArea: number;
+    simultaneidade: number;
+    tarifaKwh: number;
+    fioBKwh: number;
+    cip: number;
+    enquadramento: Enquadramento;
+    anoInicio: number;
+  };
+  offGrid: {
+    cargas: Carga[];
+    diasAutonomia: number;
+    tecnologia: TecnologiaBateria;
+    tensaoBancoV: number;
+    inversorSurto: number;
+    margemInversor: number;
+    /** Custo da alternativa evitada (ex.: gerador a diesel), R$/kWh, para a viabilidade. */
+    custoEvitadoKwh: number;
+  };
+  equipamentos: { modulo: EquipSel; inversor: EquipSel; bateria?: EquipSel };
+  parametrosCustos: ParametrosCustos;
+  itensAdicionais: ItemCusto[];
+  comercial: {
+    percentuais: Percentual[];
+    parcelaServicos: number;
+    margemDesejada: number;
+    margemMinima: number;
+    contingencia: number;
+    comissoesFixas: number;
+    precoNegociado?: number | null;
+  };
+  premissas: PremissasFinanceiras;
+}
+
+export interface ResultadoProposta {
+  onGrid?: OnGridResult;
+  offGrid?: OffGridResult;
+  kwp: number;
+  geracaoMensal: number[];
+  geracaoAnual: number;
+  itens: ItemCusto[];
+  precificacao?: PrecificacaoResult;
+  viabilidade?: ViabilidadeResult;
+  erros: string[];
+}
+
+export function estadoInicial(tipo: "on_grid" | "off_grid", anoInicio: number): EstadoProposta {
+  return {
+    tipo,
+    irradiacao: { hsp: Array(12).fill(0), fonte: "", referencia: "", atualizadoEm: "" },
+    consumoMensal: Array(12).fill(0),
+    onGrid: {
+      perdas: { ...PERDAS_PADRAO },
+      percentualCompensacao: 1,
+      tipoLigacao: "bifasico",
+      descontarDisponibilidade: true,
+      relacaoDcAcAlvo: 1.2,
+      fatorOcupacaoArea: 1.15,
+      simultaneidade: 0.3,
+      tarifaKwh: 0,
+      fioBKwh: 0,
+      cip: 0,
+      enquadramento: "GD2",
+      anoInicio,
+    },
+    offGrid: { cargas: [], diasAutonomia: 2, tecnologia: "lifepo4", tensaoBancoV: 48, inversorSurto: 2, margemInversor: 1.25, custoEvitadoKwh: 0 },
+    equipamentos: { modulo: { descricao: "", custo: 0, potenciaWp: 0, areaM2: 0 }, inversor: { descricao: "", custo: 0, potenciaKw: 0 } },
+    parametrosCustos: { ...PARAMETROS_CUSTOS_PADRAO },
+    itensAdicionais: [],
+    comercial: {
+      percentuais: CONFIG_COMERCIAL_PADRAO.percentuais,
+      parcelaServicos: CONFIG_COMERCIAL_PADRAO.parcelaServicos,
+      margemDesejada: CONFIG_COMERCIAL_PADRAO.margemDesejada,
+      margemMinima: CONFIG_COMERCIAL_PADRAO.margemMinima,
+      contingencia: CONFIG_COMERCIAL_PADRAO.contingencia,
+      comissoesFixas: 0,
+      precoNegociado: null,
+    },
+    premissas: { ...PREMISSAS_PADRAO },
+  };
+}
+
+function capturar<T>(erros: string[], f: () => T): T | undefined {
+  try {
+    return f();
+  } catch (e) {
+    erros.push(e instanceof Error ? e.message : String(e));
+    return undefined;
+  }
+}
+
+/** `somenteTecnico`: para perfis sem acesso a custos, para após a lista de materiais (preço vem do servidor). */
+export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: boolean } = {}): ResultadoProposta {
+  const erros: string[] = [];
+  const out: ResultadoProposta = { kwp: 0, geracaoMensal: Array(12).fill(0), geracaoAnual: 0, itens: [], erros };
+  const mod = e.equipamentos.modulo;
+  const inv = e.equipamentos.inversor;
+  if (!mod.potenciaWp) erros.push("Selecione o módulo fotovoltaico.");
+  if (!inv.potenciaKw) erros.push("Selecione o inversor.");
+  if (e.irradiacao.hsp.some((h) => !(h > 0))) erros.push("Informe os 12 valores de HSP (irradiação).");
+  if (erros.length) return out;
+
+  let nMod = 0;
+  let nInv = 0;
+  let nBat = 0;
+  if (e.tipo === "on_grid") {
+    if (e.consumoMensal.every((c) => !c)) {
+      erros.push("Informe o histórico de consumo (ou vincule uma conta validada).");
+      return out;
+    }
+    const input: OnGridInput = {
+      consumoMensal: e.consumoMensal,
+      hsp: e.irradiacao.hsp,
+      perdas: e.onGrid.perdas,
+      percentualCompensacao: e.onGrid.percentualCompensacao,
+      tipoLigacao: e.onGrid.tipoLigacao,
+      descontarDisponibilidade: e.onGrid.descontarDisponibilidade,
+      modulo: { potenciaWp: mod.potenciaWp!, areaM2: mod.areaM2 ?? 2.6 },
+      inversor: { potenciaKw: inv.potenciaKw! },
+      relacaoDcAcAlvo: e.onGrid.relacaoDcAcAlvo,
+      fatorOcupacaoArea: e.onGrid.fatorOcupacaoArea,
+      simultaneidade: e.onGrid.simultaneidade,
+      tarifa: { tarifaKwh: e.onGrid.tarifaKwh, fioBKwh: e.onGrid.fioBKwh, cip: e.onGrid.cip },
+      enquadramento: e.onGrid.enquadramento,
+      anoInicio: e.onGrid.anoInicio,
+      fioBPos2028: e.premissas.fioBPos2028,
+    };
+    const r = capturar(erros, () => dimensionarOnGrid(input));
+    if (!r) return out;
+    out.onGrid = r;
+    out.kwp = r.kwpInstalado;
+    out.geracaoMensal = r.geracaoMensal;
+    out.geracaoAnual = r.geracaoAnual;
+    nMod = r.numeroModulos;
+    nInv = r.numeroInversores;
+    if (!(e.onGrid.tarifaKwh > 0)) erros.push("Informe a tarifa com tributos (R$/kWh) para calcular economia e viabilidade.");
+  } else {
+    const bat = e.equipamentos.bateria;
+    if (!bat?.capacidadeKwh || !bat.tensaoV) {
+      erros.push("Selecione a bateria.");
+      return out;
+    }
+    const piorMes = Math.min(...e.irradiacao.hsp);
+    const pr = (1 - e.onGrid.perdas.temperatura) * (1 - e.onGrid.perdas.sujeira) * (1 - e.onGrid.perdas.cabeamento) * (1 - e.onGrid.perdas.mismatch) * (1 - e.onGrid.perdas.sombreamento);
+    const r = capturar(erros, () =>
+      dimensionarOffGrid({
+        cargas: e.offGrid.cargas,
+        hspPiorMes: piorMes,
+        pr,
+        diasAutonomia: e.offGrid.diasAutonomia,
+        tecnologia: e.offGrid.tecnologia,
+        tensaoBancoV: e.offGrid.tensaoBancoV,
+        bateria: { capacidadeKwh: bat.capacidadeKwh!, tensaoV: bat.tensaoV! },
+        modulo: { potenciaWp: mod.potenciaWp! },
+        inversorKw: inv.potenciaKw!,
+        inversorSurto: e.offGrid.inversorSurto,
+        margemInversor: e.offGrid.margemInversor,
+      }),
+    );
+    if (!r) return out;
+    out.offGrid = r;
+    out.kwp = r.kwpInstalado;
+    out.geracaoMensal = e.irradiacao.hsp.map((h, m) => r.kwpInstalado * h * DIAS_MES[m] * pr);
+    out.geracaoAnual = out.geracaoMensal.reduce((a, b) => a + b, 0);
+    nMod = r.numeroModulos;
+    nInv = r.inversores;
+    nBat = r.baterias.total;
+  }
+
+  out.itens = [
+    ...gerarItensOnGrid({
+      kwp: out.kwp,
+      modulos: { descricao: mod.descricao, quantidade: nMod, custoUnitario: mod.custo },
+      inversores: { descricao: inv.descricao, quantidade: nInv, custoUnitario: inv.custo },
+      baterias: nBat ? { descricao: e.equipamentos.bateria!.descricao, quantidade: nBat, custoUnitario: e.equipamentos.bateria!.custo } : undefined,
+      p: e.parametrosCustos,
+    }),
+    ...e.itensAdicionais,
+  ];
+
+  if (opcoes.somenteTecnico) return out;
+  out.precificacao = capturar(erros, () =>
+    precificar({
+      itens: out.itens,
+      contingencia: e.comercial.contingencia,
+      percentuais: e.comercial.percentuais,
+      parcelaServicos: e.comercial.parcelaServicos,
+      margemDesejada: e.comercial.margemDesejada,
+      margemMinima: e.comercial.margemMinima,
+      comissoesFixas: e.comercial.comissoesFixas,
+      precoNegociado: e.comercial.precoNegociado ?? undefined,
+      kwp: out.kwp,
+    }),
+  );
+  if (!out.precificacao) return out;
+
+  const p = e.premissas;
+  const capex = out.precificacao.precoFinal;
+  if (e.tipo === "on_grid" && e.onGrid.tarifaKwh > 0) {
+    out.viabilidade = capturar(erros, () =>
+      analisarViabilidade({
+        capex,
+        horizonteAnos: p.horizonteAnos,
+        geracaoMensalAno1: out.geracaoMensal,
+        consumoMensal: e.consumoMensal,
+        tarifa: { tarifaKwh: e.onGrid.tarifaKwh, fioBKwh: e.onGrid.fioBKwh, cip: e.onGrid.cip },
+        disponibilidadeKwh: DISPONIBILIDADE_KWH[e.onGrid.tipoLigacao],
+        simultaneidade: e.onGrid.simultaneidade,
+        enquadramento: e.onGrid.enquadramento,
+        anoInicio: e.onGrid.anoInicio,
+        fioBPos2028: p.fioBPos2028,
+        reajusteTarifario: p.reajusteTarifario,
+        inflacao: p.inflacao,
+        tma: p.tma,
+        degradacaoAnual: p.degradacaoAnual,
+        degradacaoAno1: p.degradacaoAno1,
+        opexAnualPct: p.opexAnualPct,
+        substituicaoInversor: p.substituicaoInversorAno > 0 ? { ano: p.substituicaoInversorAno, custo: inv.custo * nInv || capex * p.substituicaoInversorPctCapex } : undefined,
+        valorResidualPct: p.valorResidualPct,
+        fatorEmissaoTco2Mwh: p.fatorEmissaoTco2Mwh,
+      }),
+    );
+  } else if (e.tipo === "off_grid" && e.offGrid.custoEvitadoKwh > 0 && out.offGrid) {
+    const consumoMes = DIAS_MES.map((d) => out.offGrid!.consumoDiarioKwh * d);
+    const tec = TECNOLOGIAS_BATERIA[e.offGrid.tecnologia];
+    const vidaBat = Math.max(1, Math.round(tec.ciclos / 365));
+    out.viabilidade = capturar(erros, () =>
+      analisarViabilidade({
+        capex,
+        horizonteAnos: p.horizonteAnos,
+        geracaoMensalAno1: out.geracaoMensal,
+        consumoMensal: consumoMes,
+        tarifa: { tarifaKwh: e.offGrid.custoEvitadoKwh, fioBKwh: 0, cip: 0 },
+        disponibilidadeKwh: 0,
+        simultaneidade: 1,
+        enquadramento: "GD1",
+        anoInicio: e.onGrid.anoInicio,
+        fioBPos2028: 0,
+        reajusteTarifario: p.reajusteTarifario,
+        inflacao: p.inflacao,
+        tma: p.tma,
+        degradacaoAnual: p.degradacaoAnual,
+        degradacaoAno1: p.degradacaoAno1,
+        opexAnualPct: p.opexAnualPct,
+        substituicaoInversor: p.substituicaoInversorAno > 0 ? { ano: p.substituicaoInversorAno, custo: inv.custo * nInv } : undefined,
+        substituicaoBateria: vidaBat < p.horizonteAnos ? { ano: vidaBat, custo: (e.equipamentos.bateria?.custo ?? 0) * nBat } : undefined,
+        valorResidualPct: p.valorResidualPct,
+        fatorEmissaoTco2Mwh: p.fatorEmissaoTco2Mwh,
+      }),
+    );
+  }
+  return out;
+}
