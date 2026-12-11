@@ -29,7 +29,7 @@ export async function criarSessao(s: Sessao) {
     .sign(chave());
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && process.env.SOLAR_OFFLINE !== "1",
     sameSite: "lax",
     path: "/",
     maxAge: DURACAO_S,

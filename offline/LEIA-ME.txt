@@ -1,0 +1,29 @@
+3L AMAZON SOLAR INTELLIGENCE — VERSÃO OFFLINE DE TESTE
+======================================================
+
+Roda no seu computador, sem internet e sem instalar nada.
+
+COMO ABRIR
+- Windows: extraia o .zip numa pasta (ex.: Documentos), abra a pasta e dê dois cliques em "Iniciar.bat".
+  Se o Windows mostrar "O Windows protegeu o computador", clique em "Mais informações" > "Executar assim mesmo".
+- Mac: extraia o .zip, clique com o botão direito em "Iniciar.command" > "Abrir" > "Abrir".
+  (na primeira vez o macOS pede essa confirmação).
+
+O navegador abre sozinho em http://127.0.0.1:3210 (se não abrir, digite esse endereço).
+Mantenha a janela preta aberta enquanto usa; para encerrar, feche-a.
+
+ACESSO (dados de demonstração, todos fictícios)
+- Administrador: admin@demo.3lamazon
+- Diretoria:     diretoria@demo.3lamazon
+- Engenharia:    engenharia@demo.3lamazon
+- Comercial:     comercial@demo.3lamazon
+- Financeiro:    financeiro@demo.3lamazon
+Senha de todos: Solar3L@demo2026
+
+DADOS
+- Tudo fica na pasta "dados", ao lado do "Iniciar". Para começar do zero, feche a janela e apague a pasta "dados".
+- É uma versão para teste: não use para dados reais de clientes sem backup.
+
+SEM INTERNET, NÃO FUNCIONAM
+- Importar irradiação da NASA POWER (digite a HSP manualmente).
+- Leitura de conta por IA.
