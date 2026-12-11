@@ -66,7 +66,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi rotulo="Propostas emitidas" valor={moeda(emitido)} detalhe={`${linhas.length} propostas`} />
-            <Kpi rotulo="Vendas realizadas" valor={moeda(vendido)} detalhe={`${vendidas.length} vendas`} destaque />
+            <Kpi rotulo="Vendas realizadas" valor={moeda(vendido)} detalhe={`${vendidas.length} ${vendidas.length === 1 ? "venda" : "vendas"}`} destaque />
             <Kpi rotulo="Taxa de conversão" valor={decididas.length ? pct(vendidas.length / decididas.length) : "—"} detalhe="vendas ÷ (vendas + perdidas)" />
             <Kpi rotulo="Ticket médio" valor={vendidas.length ? moeda(vendido / vendidas.length) : "—"} />
             <Kpi rotulo="Potência vendida" valor={`${num(vendidas.reduce((a, l) => a + kwp(l.p), 0), 1)} kWp`} detalhe={`dimensionada: ${num(linhas.reduce((a, l) => a + kwp(l.p), 0), 1)} kWp`} />

@@ -43,11 +43,15 @@ export function GraficoFluxo({ linhas, capex }: { linhas: { ano: number; fluxo: 
 }
 
 export function GraficoBarrasSimples({ dados, formato = "moeda" }: { dados: { nome: string; valor: number }[]; formato?: "moeda" | "num" }) {
+  // Contagens: marcas inteiras explícitas (0, 1, 2…) para não repetir rótulos arredondados.
+  const maxInt = Math.max(1, Math.ceil(Math.max(0, ...dados.map((d) => d.valor))));
+  const passo = Math.max(1, Math.ceil(maxInt / 5));
+  const marcasInt = formato === "num" ? Array.from({ length: Math.ceil(maxInt / passo) + 1 }, (_, i) => i * passo) : undefined;
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={dados} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
         <CartesianGrid stroke="var(--border)" horizontal={false} />
-        <XAxis type="number" allowDecimals={formato === "moeda"} tick={eixo} axisLine={false} tickLine={false} tickFormatter={(v) => (formato === "moeda" ? `${Math.round(v / 1000)} mil` : num(v, 0))} />
+        <XAxis type="number" allowDecimals={formato === "moeda"} ticks={marcasInt} domain={marcasInt ? [0, marcasInt[marcasInt.length - 1]] : undefined} tick={eixo} axisLine={false} tickLine={false} tickFormatter={(v) => (formato === "moeda" ? `${Math.round(v / 1000)} mil` : num(v, 0))} />
         <YAxis type="category" dataKey="nome" tick={eixo} axisLine={false} tickLine={false} width={130} />
         <Tooltip formatter={(v) => (formato === "moeda" ? moeda(Number(v)) : num(Number(v), 1))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12 }} />
         <Bar dataKey="valor" fill={LARANJA} radius={[0, 4, 4, 0]} isAnimationActive={false} />
