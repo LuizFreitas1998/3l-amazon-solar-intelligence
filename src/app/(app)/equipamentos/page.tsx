@@ -89,7 +89,7 @@ export default async function Equipamentos({ searchParams }: { searchParams: Pro
           {verCustos && (
             <form action={importarCsv} className="card space-y-2 text-sm">
               <div className="font-semibold">Importar catálogo (CSV)</div>
-              <p className="text-xs text-suave">Separador “;”. Colunas: tipo;fabricante;modelo;sku;fornecedor;preco;garantia_anos;potencia_wp;area_m2;potencia_kw;capacidade_kwh;tensao_v. Importação por API de fornecedores depende de credenciais (Fase 3).</p>
+              <p className="text-xs text-suave break-words [overflow-wrap:anywhere]">Separador “;”. Colunas: tipo;fabricante;modelo;sku;fornecedor;preco;garantia_anos;potencia_wp;area_m2;potencia_kw;capacidade_kwh;tensao_v. Importação por API de fornecedores depende de credenciais (Fase 3).</p>
               <input type="file" name="arquivo" accept=".csv,text/csv" className="input" />
               <button className="btn-secundario">Importar</button>
             </form>
