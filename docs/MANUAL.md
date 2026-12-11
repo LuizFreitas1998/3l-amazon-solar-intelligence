@@ -35,3 +35,10 @@ Usuários e perfis, matriz de permissões, política comercial padrão (margens,
 2. Em **Configurações → Integrações**, cole a chave e clique **Testar e salvar**. A plataforma confere a chave na Anthropic antes de guardar.
 3. Em **Contas de energia → Nova conta**, anexe a fatura (PDF ou foto) com a opção **Ler o documento automaticamente com IA ao salvar** marcada. Em contas já salvas, use **Ler com IA**.
 4. Confira os campos (os de baixa confiança vêm destacados) e clique **Confirmar e validar dados**. Só contas validadas alimentam o dimensionamento.
+
+## Dimensionamento manual (padrão)
+Não é preciso fatura nem IA para dimensionar.
+1. **Propostas → Nova proposta**: escolha cliente e tipo (On Grid ou Off Grid). Deixe "Importar dados de uma conta" em **Não importar**.
+2. Aba **Consumo e irradiação**: digite o consumo dos 12 meses e a irradiação (HSP) dos 12 meses. Se só tiver a média, use **Mesmo valor nos 12 meses**. Informe tarifa com tributos, Fio B, iluminação pública, tipo de ligação, enquadramento e ano de início. Se tiver TE, TUSD e tributos separados, use **Calcular a tarifa com tributos**.
+3. Aba **Dimensionamento**: escolha o módulo e o inversor (e a bateria, no Off Grid) no banco de equipamentos ou selecione **Digitar dados manualmente** e preencha descrição, potência, área (módulo), capacidade e tensão (bateria), garantia e custo unitário. Ajuste perdas, atendimento do consumo, relação DC/AC e simultaneidade; no Off Grid, cadastre o perfil de cargas.
+4. A faixa **Pendências** lista o que falta. Quando ela some, salve a versão e siga para aprovação técnica e venda.

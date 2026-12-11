@@ -16,10 +16,10 @@ export default async function NovaProposta({ searchParams }: { searchParams: Pro
   ]);
   return (
     <>
-      <Cabecalho titulo="Nova proposta" subtitulo="Escolha o cliente, o tipo de sistema e, para On Grid, a conta de energia validada." />
+      <Cabecalho titulo="Nova proposta" subtitulo="Escolha o cliente e o tipo de sistema. O dimensionamento é preenchido manualmente na tela seguinte." />
       <form action={criarProposta} className="card grid max-w-3xl gap-4 md:grid-cols-2">
         <CamposNovaProposta clientes={clientes} contas={contas} inicial={sp} />
-        <div className="md:col-span-2"><Aviso tipo="info">Somente contas validadas podem alimentar o dimensionamento. Híbrido, Zero Grid e BESS estão previstos para a Fase 2.</Aviso></div>
+        <div className="md:col-span-2"><Aviso tipo="info">Na tela seguinte você digita consumo mensal, irradiação (HSP), tarifa, equipamentos e perdas. Fatura e leitura por IA são opcionais: se escolher uma conta validada, o consumo e a tarifa vêm preenchidos e podem ser editados. Híbrido, Zero Grid e BESS estão previstos para a Fase 2.</Aviso></div>
         <div className="md:col-span-2 flex justify-end"><button className="btn-primario">Criar e dimensionar</button></div>
       </form>
     </>

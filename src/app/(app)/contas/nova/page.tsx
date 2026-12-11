@@ -39,7 +39,7 @@ export default async function NovaConta({ searchParams }: { searchParams: Promis
           </div>
           <div className="md:col-span-3">
             {ia ? (
-              <div className="space-y-2"><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="lerIA" defaultChecked className="h-4 w-4 accent-laranja-500" />Ler o documento automaticamente com IA ao salvar</label><Aviso tipo="info">A IA transcreve os campos da fatura anexada; nada é calculado por ela. Os dados extraídos ficam pendentes até você conferir e validar.</Aviso></div>
+              <div className="space-y-2"><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="lerIA" className="h-4 w-4 accent-laranja-500" />Ler o documento automaticamente com IA ao salvar</label><Aviso tipo="info">A IA transcreve os campos da fatura anexada; nada é calculado por ela. Os dados extraídos ficam pendentes até você conferir e validar.</Aviso></div>
             ) : (
               <Aviso tipo="alerta"><b>Leitura automática por IA: depende de credencial.</b> Cadastre a chave da Anthropic em Configurações → Integrações para habilitar. Até lá, preencha os campos manualmente; o documento original fica arquivado.</Aviso>
             )}

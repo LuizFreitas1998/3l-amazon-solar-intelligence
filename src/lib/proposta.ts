@@ -20,6 +20,8 @@ export interface EquipSel {
   capacidadeKwh?: number;
   tensaoV?: number;
   garantiaAnos?: number;
+  /** Digitado à mão na proposta, sem vínculo com o banco de equipamentos. */
+  manual?: boolean;
 }
 
 export interface EstadoProposta {
@@ -133,8 +135,11 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   }
   const mod = e.equipamentos.modulo;
   const inv = e.equipamentos.inversor;
-  if (!mod.potenciaWp) erros.push("Selecione o módulo fotovoltaico.");
-  if (!inv.potenciaKw) erros.push("Selecione o inversor.");
+  if (!mod.potenciaWp) erros.push(mod.manual ? "Informe a potência do módulo (Wp)." : "Selecione o módulo fotovoltaico ou digite os dados manualmente.");
+  if (mod.manual && mod.potenciaWp && !mod.areaM2) erros.push("Informe a área do módulo (m²).");
+  if (!inv.potenciaKw) erros.push(inv.manual ? "Informe a potência do inversor (kW)." : "Selecione o inversor ou digite os dados manualmente.");
+  for (const [n, q] of [["módulo", mod], ["inversor", inv], ["bateria", e.equipamentos.bateria]] as const)
+    if (q?.manual && !q.descricao.trim()) erros.push(`Informe a descrição (fabricante e modelo) do ${n === "bateria" ? "banco de baterias" : n}.`);
   if (e.irradiacao.hsp.some((h) => !(h > 0))) erros.push("Informe os 12 valores de HSP (irradiação).");
   if (erros.length) return out;
 
@@ -175,7 +180,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   } else {
     const bat = e.equipamentos.bateria;
     if (!bat?.capacidadeKwh || !bat.tensaoV) {
-      erros.push("Selecione a bateria.");
+      erros.push(bat?.manual ? "Informe a capacidade (kWh) e a tensão (V) da bateria." : "Selecione a bateria ou digite os dados manualmente.");
       return out;
     }
     const piorMes = Math.min(...e.irradiacao.hsp);
@@ -218,6 +223,13 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
 
   // Perfis sem acesso a custos recebem os parâmetros ocultos: o preço vem do servidor.
   if (opcoes.somenteTecnico) return out;
+  const equipCusto: [string, EquipSel][] = [["módulo", mod], ["inversor", inv]];
+  if (e.tipo === "off_grid" && e.equipamentos.bateria) equipCusto.push(["bateria", e.equipamentos.bateria]);
+  const semCusto = equipCusto.filter(([, q]) => !(q.custo > 0)).map(([n]) => n);
+  if (semCusto.length) {
+    erros.push(`Informe o custo unitário de: ${semCusto.join(", ")} (aba Dimensionamento, ou cadastre o preço no banco de equipamentos).`);
+    return out;
+  }
   if (!custosInstalacaoDefinidos(e.parametrosCustos)) {
     erros.push("Custos de instalação não definidos: cadastre-os em Configurações → Custos de instalação (valem para novas propostas) ou na aba Composição de custos desta proposta.");
     return out;

@@ -33,7 +33,7 @@ export function validarEstado(e: EstadoProposta): string[] {
     naoNeg("Custo do inversor", inversor.custo);
     if (modulo.potenciaWp != null && modulo.potenciaWp !== 0) checar("Potência do módulo (Wp)", modulo.potenciaWp, { min: 0, minExclusivo: true });
     if (inversor.potenciaKw != null && inversor.potenciaKw !== 0) checar("Potência do inversor (kW)", inversor.potenciaKw, { min: 0, minExclusivo: true });
-    if (modulo.areaM2 != null) checar("Área do módulo (m²)", modulo.areaM2, { min: 0, minExclusivo: true });
+    if (modulo.areaM2 != null && modulo.areaM2 !== 0) checar("Área do módulo (m²)", modulo.areaM2, { min: 0, minExclusivo: true });
     if (e.tipo === "off_grid" && bateria) {
       naoNeg("Custo da bateria", bateria.custo);
       if (bateria.capacidadeKwh) checar("Capacidade da bateria (kWh)", bateria.capacidadeKwh, { min: 0, minExclusivo: true });

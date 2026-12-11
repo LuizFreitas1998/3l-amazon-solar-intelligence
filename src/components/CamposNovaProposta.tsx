@@ -8,7 +8,7 @@ export function CamposNovaProposta({ clientes, contas, inicial }: { clientes: { 
   const contaIni = contas.find((c) => String(c.id) === inicial.conta);
   const [cliente, setCliente] = useState(inicial.cliente ?? (contaIni ? String(contaIni.clienteId) : ""));
   const [tipo, setTipo] = useState(inicial.tipo === "off_grid" ? "off_grid" : "on_grid");
-  const [conta, setConta] = useState(contaIni && (!inicial.cliente || String(contaIni.clienteId) === inicial.cliente) ? String(contaIni.id) : "");
+  const [conta, setConta] = useState(contaIni && inicial.conta && (!inicial.cliente || String(contaIni.clienteId) === inicial.cliente) ? String(contaIni.id) : "");
   const doCliente = contas.filter((c) => String(c.clienteId) === cliente);
   return (
     <>
@@ -23,10 +23,10 @@ export function CamposNovaProposta({ clientes, contas, inicial }: { clientes: { 
           <option value="off_grid">Off Grid (isolado, com baterias)</option>
         </select></label>
       {tipo === "on_grid" && (
-        <label className="block md:col-span-2"><span className="rotulo">Conta de energia validada</span>
+        <label className="block md:col-span-2"><span className="rotulo">Importar dados de uma conta de energia (opcional)</span>
           <select name="contaId" value={conta} onChange={(e) => setConta(e.target.value)} className="input" disabled={!cliente}>
-            <option value="">{!cliente ? "Escolha o cliente primeiro" : doCliente.length ? "Sem conta (digitar consumo manualmente)" : "Cliente sem conta validada: digitar consumo manualmente"}</option>
-            {doCliente.map((c) => <option key={c.id} value={c.id}>{c.referencia ?? `Conta #${c.id}`}</option>)}
+            <option value="">{!cliente ? "Escolha o cliente primeiro" : "Não importar: preencher os dados manualmente"}</option>
+            {doCliente.map((c) => <option key={c.id} value={c.id}>Conta validada {c.referencia ?? `#${c.id}`}</option>)}
           </select></label>
       )}
     </>

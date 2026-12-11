@@ -194,6 +194,14 @@ describe("validação de entradas da proposta", async () => {
     e.parametrosCustos = { ...e.parametrosCustos, estruturaPorModulo: 120, maoDeObraPorKwp: 450, engenhariaFixa: 900 };
     return e;
   };
+  it("equipamentos digitados manualmente calculam como os do catálogo", () => {
+    const e = base();
+    e.equipamentos.modulo = { ...e.equipamentos.modulo, manual: true };
+    e.equipamentos.inversor = { ...e.equipamentos.inversor, manual: true };
+    const r = calcularProposta(e);
+    expect(r.erros).toEqual([]);
+    expect(r.precificacao!.precoFinal).toBeCloseTo(calcularProposta(base()).precificacao!.precoFinal, 6);
+  });
   it("estado válido calcula sem pendências", () => {
     const r = calcularProposta(base());
     expect(r.erros).toEqual([]);
@@ -207,6 +215,8 @@ describe("validação de entradas da proposta", async () => {
     ["relação DC/AC zero", (e: ReturnType<typeof base>) => { e.onGrid.relacaoDcAcAlvo = 0; }],
     ["custo de módulo negativo", (e: ReturnType<typeof base>) => { e.equipamentos.modulo.custo = -1; }],
     ["custos de instalação não definidos", (e: ReturnType<typeof base>) => { e.parametrosCustos = Object.fromEntries(Object.keys(e.parametrosCustos).map((k) => [k, 0])) as unknown as typeof e.parametrosCustos; }],
+    ["módulo digitado sem descrição", (e: ReturnType<typeof base>) => { e.equipamentos.modulo = { ...e.equipamentos.modulo, manual: true, descricao: " " }; }],
+    ["inversor digitado sem custo", (e: ReturnType<typeof base>) => { e.equipamentos.inversor = { ...e.equipamentos.inversor, manual: true, custo: 0 }; }],
     ["valor nulo vindo do JSON", (e: ReturnType<typeof base>) => { (e.premissas as unknown as Record<string, unknown>).inflacao = null; }],
   ])("recusa %s com mensagem e sem calcular preço", (_n, mut) => {
     const e = base();
