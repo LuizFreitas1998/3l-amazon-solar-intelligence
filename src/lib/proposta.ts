@@ -7,6 +7,7 @@ import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult
 import { gerarItensOnGrid, PARAMETROS_CUSTOS_PADRAO, type ParametrosCustos } from "./engine/bom";
 import { precificar, type ItemCusto, type Percentual, type PrecificacaoResult } from "./engine/pricing";
 import { analisarViabilidade, type ViabilidadeResult } from "./engine/viability";
+import { validarEstado } from "./validacao-proposta";
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO, type PremissasFinanceiras } from "./domain";
 
 export interface EquipSel {
@@ -125,6 +126,11 @@ function capturar<T>(erros: string[], f: () => T): T | undefined {
 export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: boolean } = {}): ResultadoProposta {
   const erros: string[] = [];
   const out: ResultadoProposta = { kwp: 0, geracaoMensal: Array(12).fill(0), geracaoAnual: 0, itens: [], erros };
+  const invalidos = validarEstado(e);
+  if (invalidos.length) {
+    erros.push(...invalidos);
+    return out;
+  }
   const mod = e.equipamentos.modulo;
   const inv = e.equipamentos.inversor;
   if (!mod.potenciaWp) erros.push("Selecione o módulo fotovoltaico.");

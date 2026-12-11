@@ -1,5 +1,6 @@
 "use server";
 import bcrypt from "bcryptjs";
+import { falharUsuario } from "@/lib/erros";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -15,8 +16,8 @@ export async function criarUsuario(fd: FormData) {
   const nome = String(fd.get("nome") ?? "").trim();
   const perfil = String(fd.get("perfil"));
   const senha = String(fd.get("senha") ?? "");
-  if (!email || !nome || !(perfil in PERFIS)) throw new Error("Dados inválidos.");
-  if (senha.length < 10) throw new Error("A senha deve ter ao menos 10 caracteres.");
+  if (!email || !nome || !(perfil in PERFIS)) return falharUsuario("Dados inválidos.");
+  if (senha.length < 10) return falharUsuario("A senha deve ter ao menos 10 caracteres.");
   const [u] = await db.insert(schema.usuarios).values({ email, nome, perfil, senhaHash: await bcrypt.hash(senha, 12) }).returning({ id: schema.usuarios.id });
   await auditar(s.uid, "criar", "usuario", u.id, { email, perfil });
   revalidatePath("/configuracoes");
@@ -25,7 +26,7 @@ export async function criarUsuario(fd: FormData) {
 export async function alternarUsuario(fd: FormData) {
   const s = await exigirSessao("configuracoes");
   const id = Number(fd.get("id"));
-  if (id === s.uid) throw new Error("Você não pode desativar o próprio usuário.");
+  if (id === s.uid) return falharUsuario("Você não pode desativar o próprio usuário.");
   const [u] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, id));
   await db.update(schema.usuarios).set({ ativo: !u.ativo }).where(eq(schema.usuarios.id, id));
   await auditar(s.uid, u.ativo ? "desativar" : "ativar", "usuario", id);
@@ -54,7 +55,11 @@ export async function salvarComercial(fd: FormData) {
       },
     ],
   };
-  if ([novo.margemDesejada, novo.margemMinima, novo.parcelaServicos, novo.contingencia].some((v) => !Number.isFinite(v))) throw new Error("Valores inválidos.");
+  const fr01 = [novo.margemDesejada, novo.margemMinima, novo.parcelaServicos, novo.contingencia, novo.regrasComissao[0].percentual, ...novo.percentuais.map((p) => p.aliquota)];
+  if (fr01.some((v) => !Number.isFinite(v) || v < 0 || v >= 1 + 1e-9)) return falharUsuario("Percentuais devem ser números entre 0 e 100 %.");
+  if (novo.margemMinima > novo.margemDesejada) return falharUsuario("A margem mínima não pode ser maior que a margem desejada.");
+  const somaReceita = novo.percentuais.filter((p) => p.base === "receita").reduce((a, p) => a + p.aliquota, 0);
+  if (somaReceita + novo.margemDesejada >= 0.95) return falharUsuario("Tributos sobre a receita somados à margem desejada estão altos demais para formar preço.");
   await salvarConfig("comercial", novo);
   await auditar(s.uid, "config_comercial", "configuracao", null, novo);
   revalidatePath("/configuracoes");
@@ -74,8 +79,21 @@ export async function salvarPremissas(fd: FormData) {
     fioBPos2028: fr(fd, "fioBPos2028"),
     fatorEmissaoTco2Mwh: parseNum(fd.get("fatorEmissaoTco2Mwh")),
     fonteFatorEmissao: String(fd.get("fonteFatorEmissao") ?? atual.fonteFatorEmissao),
-    horizonteAnos: Math.min(30, Math.max(1, Math.round(parseNum(fd.get("horizonteAnos"))))),
+    horizonteAnos: Math.round(parseNum(fd.get("horizonteAnos"))),
   };
+  const faixas: [string, number, number, number][] = [
+    ["Reajuste tarifário", novo.reajusteTarifario, -0.5, 1],
+    ["Inflação", novo.inflacao, -0.5, 1],
+    ["TMA", novo.tma, 0, 1],
+    ["Degradação anual", novo.degradacaoAnual, 0, 0.1],
+    ["Degradação do 1º ano", novo.degradacaoAno1, 0, 0.1],
+    ["O&M anual", novo.opexAnualPct, 0, 0.2],
+    ["Fio B após 2028", novo.fioBPos2028, 0, 1],
+    ["Fator de emissão", novo.fatorEmissaoTco2Mwh, 0, 2],
+    ["Horizonte (anos)", novo.horizonteAnos, 1, 50],
+  ];
+  for (const [nome, v, min, max] of faixas)
+    if (!Number.isFinite(v) || v < min || v > max) return falharUsuario(`${nome}: valor fora da faixa permitida.`);
   await salvarConfig("premissas", novo);
   await auditar(s.uid, "config_premissas", "configuracao", null, novo);
   revalidatePath("/configuracoes");

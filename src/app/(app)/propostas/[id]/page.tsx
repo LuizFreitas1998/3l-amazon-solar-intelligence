@@ -17,7 +17,8 @@ import { FileDown } from "lucide-react";
 export default async function Proposta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aba?: string; erro?: string }> }) {
   const s = await exigirSessao("propostas");
   const id = Number((await params).id);
-  const { aba, erro } = await searchParams;
+  if (!Number.isSafeInteger(id) || id <= 0) notFound();
+  const { aba } = await searchParams;
   const [linha] = await db
     .select({ p: schema.propostas, cliente: schema.clientes })
     .from(schema.propostas)
@@ -68,7 +69,6 @@ export default async function Proposta({ params, searchParams }: { params: Promi
           </>
         }
       />
-      {erro && <div className="mb-4"><Aviso tipo="erro">{erro}</Aviso></div>}
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
         <div className="card">
           <div className="mb-2 flex items-center justify-between"><span className="text-sm font-semibold">Status técnico</span><Selo cor={st?.cor}>{st?.nome}</Selo></div>

@@ -35,7 +35,7 @@ export default function LoginPage() {
           <h2 className="text-2xl font-bold">Entrar</h2>
           <div>
             <label className="rotulo" htmlFor="email">E-mail</label>
-            <input id="email" name="email" type="email" autoComplete="username" required className="input" />
+            <input id="email" name="email" type="email" autoComplete="username" required className="input" defaultValue={estado.email ?? ""} key={estado.email ?? ""} />
           </div>
           <div>
             <label className="rotulo" htmlFor="senha">Senha</label>

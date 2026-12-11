@@ -181,3 +181,36 @@ describe("comissões", () => {
   it("liberação proporcional ao recebimento", () => expect(comissaoLiberada({ comissao: 3000, preco: 100000, recebido: 50000, pago: 1000 }).aPagar).toBe(500));
   it("estorno", () => expect(estorno({ pago: 2000, percentualRetido: 0.25 })).toBe(1500));
 });
+
+describe("validação de entradas da proposta", async () => {
+  const { estadoInicial, calcularProposta } = await import("../src/lib/proposta");
+  const base = () => {
+    const e = estadoInicial("on_grid", 2026);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    e.consumoMensal = Array(12).fill(500);
+    e.equipamentos.modulo = { descricao: "Módulo teste", custo: 700, potenciaWp: 585, areaM2: 2.6 };
+    e.equipamentos.inversor = { descricao: "Inversor teste", custo: 5000, potenciaKw: 5 };
+    e.onGrid.tarifaKwh = 1.1;
+    return e;
+  };
+  it("estado válido calcula sem pendências", () => {
+    const r = calcularProposta(base());
+    expect(r.erros).toEqual([]);
+    expect(r.precificacao!.precoFinal).toBeGreaterThan(0);
+  });
+  it.each([
+    ["consumo negativo", (e: ReturnType<typeof base>) => { e.consumoMensal[3] = -10; }],
+    ["perda vazia", (e: ReturnType<typeof base>) => { e.onGrid.perdas.sujeira = NaN; }],
+    ["margem ≥ 100 %", (e: ReturnType<typeof base>) => { e.comercial.margemDesejada = 1; }],
+    ["TMA negativa", (e: ReturnType<typeof base>) => { e.premissas.tma = -1; }],
+    ["relação DC/AC zero", (e: ReturnType<typeof base>) => { e.onGrid.relacaoDcAcAlvo = 0; }],
+    ["custo de módulo negativo", (e: ReturnType<typeof base>) => { e.equipamentos.modulo.custo = -1; }],
+    ["valor nulo vindo do JSON", (e: ReturnType<typeof base>) => { (e.premissas as unknown as Record<string, unknown>).inflacao = null; }],
+  ])("recusa %s com mensagem e sem calcular preço", (_n, mut) => {
+    const e = base();
+    mut(e);
+    const r = calcularProposta(e);
+    expect(r.erros.length).toBeGreaterThan(0);
+    expect(r.precificacao).toBeUndefined();
+  });
+});

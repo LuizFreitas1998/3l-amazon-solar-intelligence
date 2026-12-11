@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { falharUsuario } from "@/lib/erros";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -15,7 +16,7 @@ export async function salvarCliente(fd: FormData) {
   const s = await exigirSessao("clientes");
   const id = Number(fd.get("id")) || null;
   const nome = txt(fd, "nome");
-  if (!nome) throw new Error("Nome é obrigatório.");
+  if (!nome) return falharUsuario("Nome é obrigatório.");
   const lat = parseNum(fd.get("latitude"));
   const lng = parseNum(fd.get("longitude"));
   const valores = {
@@ -53,7 +54,7 @@ export async function adicionarUC(fd: FormData) {
   const s = await exigirSessao("clientes");
   const clienteId = Number(fd.get("clienteId"));
   const numero = String(fd.get("numero") ?? "").trim();
-  if (!clienteId || !numero) throw new Error("Número da UC é obrigatório.");
+  if (!clienteId || !numero) return falharUsuario("Número da UC é obrigatório.");
   const [uc] = await db
     .insert(schema.unidadesConsumidoras)
     .values({

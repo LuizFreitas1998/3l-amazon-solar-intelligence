@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { falharUsuario, mensagemDe } from "@/lib/erros";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -27,20 +28,34 @@ function lerDados(fd: FormData): DadosConta {
   return d;
 }
 
+function problemaDados(d: DadosConta, validar: boolean): string | null {
+  const nums = Object.entries(d).filter(([, v]) => typeof v === "number") as [string, number][];
+  if (nums.some(([, v]) => v < 0) || d.historico.some((v) => v < 0)) return "Valores da conta não podem ser negativos.";
+  if (validar && !(d.historico.some((v) => v > 0) || ((d as unknown as Record<string, number>).consumoMes ?? 0) > 0))
+    return "Para validar, informe o consumo do mês ou o histórico de consumo.";
+  return null;
+}
+
 export async function criarConta(fd: FormData) {
   const s = await exigirSessao("contas");
   const clienteId = Number(fd.get("clienteId"));
-  if (!clienteId) throw new Error("Selecione o cliente.");
+  if (!clienteId) return falharUsuario("Selecione o cliente.");
+  const dados = lerDados(fd);
+  const prob = problemaDados(dados, false);
+  if (prob) return falharUsuario(prob);
   const arquivo = fd.get("arquivo");
   let caminho: string | null = null;
   let nome: string | null = null;
   let mime: string | null = null;
   if (arquivo instanceof File && arquivo.size > 0) {
-    caminho = await guardarArquivo("contas", arquivo);
+    try {
+      caminho = await guardarArquivo("contas", arquivo);
+    } catch (e) {
+      return falharUsuario(mensagemDe(e));
+    }
     nome = arquivo.name;
     mime = arquivo.type;
   }
-  const dados = lerDados(fd);
   const [c] = await db
     .insert(schema.contasEnergia)
     .values({
@@ -63,6 +78,9 @@ export async function salvarConta(fd: FormData) {
   const id = Number(fd.get("id"));
   const dados = lerDados(fd);
   const validar = fd.get("acao") === "validar";
+  if (!Number.isSafeInteger(id) || id <= 0) return falharUsuario("Conta inválida.");
+  const prob = problemaDados(dados, validar);
+  if (prob) return falharUsuario(prob);
   await db
     .update(schema.contasEnergia)
     .set({
@@ -78,11 +96,17 @@ export async function salvarConta(fd: FormData) {
 export async function lerComIA(fd: FormData) {
   const s = await exigirSessao("contas");
   const id = Number(fd.get("id"));
-  if (!iaDisponivel()) throw new Error("Leitura por IA indisponível: configure ANTHROPIC_API_KEY.");
+  if (!iaDisponivel()) return falharUsuario("Leitura por IA indisponível: configure ANTHROPIC_API_KEY.");
   const [c] = await db.select().from(schema.contasEnergia).where(eq(schema.contasEnergia.id, id));
-  if (!c?.arquivoCaminho || !c.arquivoMime) throw new Error("A conta não tem documento anexado.");
+  if (!c?.arquivoCaminho || !c.arquivoMime) return falharUsuario("A conta não tem documento anexado.");
   const buf = await lerArquivo(c.arquivoCaminho);
-  const { dados, confianca } = await extrairContaComIA(buf, c.arquivoMime);
+  let extraido: Awaited<ReturnType<typeof extrairContaComIA>>;
+  try {
+    extraido = await extrairContaComIA(buf, c.arquivoMime);
+  } catch (e) {
+    return falharUsuario(mensagemDe(e));
+  }
+  const { dados, confianca } = extraido;
   await db
     .update(schema.contasEnergia)
     .set({ dados: dados as never, confianca: confianca as never, origem: "ia", status: "pendente_validacao", referencia: dados.referencia ?? c.referencia })

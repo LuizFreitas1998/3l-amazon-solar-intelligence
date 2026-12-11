@@ -4,6 +4,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { sair } from "../login/actions";
 import { LogOut } from "lucide-react";
+import { Suspense } from "react";
+import { AvisoErroUrl } from "@/components/AvisoErroUrl";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const s = await exigirSessao();
@@ -24,7 +26,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </button>
           </form>
         </header>
-        <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+          <Suspense fallback={null}><AvisoErroUrl /></Suspense>
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ export default async function Configuracoes() {
     <>
       <Cabecalho titulo="Configurações e administração" />
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="card space-y-4">
+        <section className="card space-y-4 overflow-x-auto">
           <h2 className="font-semibold">Usuários e perfis</h2>
           <table className="tabela">
             <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th /></tr></thead>

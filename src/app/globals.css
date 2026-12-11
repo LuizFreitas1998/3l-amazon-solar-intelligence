@@ -60,3 +60,8 @@ body { background: var(--bg); color: var(--text); }
 }
 @utility num { @apply text-right tabular-nums; }
 @utility selo { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium; }
+
+/* Itens de grid não devem crescer além da coluna por causa de tabelas largas. */
+@layer base {
+  .grid > * { min-width: 0; }
+}

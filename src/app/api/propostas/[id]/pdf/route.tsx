@@ -16,6 +16,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const versao = new URL(req.url).searchParams.get("versao") === "gerencial" ? "gerencial" : "comercial";
   if (versao === "gerencial" && !pode(s.perfil, "custos")) return new Response("A versão gerencial é restrita à diretoria, financeiro e administração.", { status: 403 });
   const id = Number((await ctx.params).id);
+  if (!Number.isSafeInteger(id) || id <= 0) return new Response("Não encontrado", { status: 404 });
   const [l] = await db
     .select({ p: schema.propostas, c: schema.clientes, uc: schema.unidadesConsumidoras, vendedor: schema.usuarios.nome })
     .from(schema.propostas)

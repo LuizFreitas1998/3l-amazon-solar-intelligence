@@ -12,6 +12,7 @@ import { moeda, num, data } from "@/lib/format";
 export default async function Cliente({ params }: { params: Promise<{ id: string }> }) {
   await exigirSessao("clientes");
   const id = Number((await params).id);
+  if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const [c] = await db.select().from(schema.clientes).where(eq(schema.clientes.id, id));
   if (!c) notFound();
   const [ucs, contas, props, usuarios] = await Promise.all([

@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { falharUsuario } from "@/lib/erros";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { exigirSessao, auditar } from "@/lib/session";
@@ -32,7 +33,9 @@ export async function salvarEquipamento(fd: FormData) {
     disponivel: fd.get("disponivel") === "on",
     atualizadoEm: new Date(),
   };
-  if (!valores.fabricante || !valores.modelo) throw new Error("Fabricante e modelo são obrigatórios.");
+  if (Object.values(esp).some((v) => v < 0) || valores.precoCusto < 0 || valores.impostosPct < 0 || valores.fretePct < 0)
+    return falharUsuario("Especificações, preço e percentuais não podem ser negativos.");
+  if (!valores.fabricante || !valores.modelo) return falharUsuario("Fabricante e modelo são obrigatórios.");
   if (id) {
     const [ant] = await db.select().from(schema.equipamentos).where(eq(schema.equipamentos.id, id));
     await db.update(schema.equipamentos).set(valores).where(eq(schema.equipamentos.id, id));
@@ -50,7 +53,7 @@ export async function salvarEquipamento(fd: FormData) {
 export async function importarCsv(fd: FormData) {
   const s = await exigirSessao("equipamentos");
   const f = fd.get("arquivo");
-  if (!(f instanceof File) || f.size === 0) throw new Error("Selecione um arquivo CSV.");
+  if (!(f instanceof File) || f.size === 0) return falharUsuario("Selecione um arquivo CSV.");
   const linhas = (await f.text()).split(/\r?\n/).filter((l) => l.trim());
   const cab = linhas.shift()!.split(";").map((c) => c.trim().toLowerCase());
   let n = 0;

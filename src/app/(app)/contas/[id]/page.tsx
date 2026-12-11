@@ -14,6 +14,7 @@ import { Paperclip, Sparkles } from "lucide-react";
 export default async function Conta({ params }: { params: Promise<{ id: string }> }) {
   await exigirSessao("contas");
   const id = Number((await params).id);
+  if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const [c] = await db
     .select({ c: schema.contasEnergia, cliente: schema.clientes, validador: schema.usuarios.nome })
     .from(schema.contasEnergia)

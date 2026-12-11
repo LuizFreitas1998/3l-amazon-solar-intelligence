@@ -23,5 +23,13 @@ Para regenerar as referências: `pip install numpy-financial && python3 tests/re
 - Comissão: recebimento do cliente → liberação → pagamento.
 - PDFs comercial e gerencial gerados; modo escuro; layout em celular (390 px).
 
+## Revisão de robustez (2026-12-11)
+- Varredura automática de todas as telas com os perfis Administrador, Engenharia, Comercial e Financeiro, em desktop (1440 px) e celular (390 px): sem erro de página, sem texto "NaN/undefined" e sem rolagem horizontal.
+- Endereços inexistentes ou malformados (`/propostas/abc`, `/clientes/999`) retornam página "Registro não encontrado" (404), sem erro 500.
+- Teste de estresse do cálculo: cada campo numérico de três propostas foi trocado por 0, negativo, vazio e valores enormes. Entradas inválidas agora são recusadas com mensagem em "Pendências" e nunca geram preço, NaN ou infinito. Casos cobertos também em `tests/engine.test.ts`.
+- Mensagens de erro das ações (arquivo em formato errado, valor negativo, premissa fora da faixa, recebimento negativo) aparecem como aviso na própria tela, em vez de página de erro genérica.
+- Fluxo completo de uma proposta nova: cliente → conta validada do mesmo cliente → irradiação e equipamentos → salvar → aprovação técnica → venda → comissão → PDFs.
+- Login: mensagem de senha incorreta mantém o e-mail preenchido; bloqueio após 5 tentativas em 15 minutos; sair encerra a sessão.
+
 ## Critérios de aceitação pendentes (próximas fases)
 Híbrido, Zero Grid, BESS, financiamento PRICE/SAC, cenários e sensibilidade, validação elétrica de strings, testes de carga e de segurança (pentest), validação com projetos reais de cada segmento pela engenharia da 3L Amazon.

@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { falharUsuario } from "@/lib/erros";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -45,15 +46,18 @@ export async function criarProposta(fd: FormData) {
   const clienteId = Number(fd.get("clienteId"));
   const tipo = fd.get("tipo") === "off_grid" ? "off_grid" : "on_grid";
   const contaId = Number(fd.get("contaId")) || null;
-  if (!clienteId) throw new Error("Selecione o cliente.");
+  if (!clienteId) return falharUsuario("Selecione o cliente.");
   const [comercial, premissas] = await Promise.all([lerConfigComercial(), lerPremissas()]);
   const estado = estadoInicial(tipo, new Date().getFullYear() + 1);
   estado.comercial = { ...estado.comercial, ...comercial, comissoesFixas: 0, precoNegociado: null };
   estado.premissas = premissas;
   const [cli] = await db.select().from(schema.clientes).where(eq(schema.clientes.id, clienteId));
+  if (!cli) return falharUsuario("Cliente não encontrado.");
+  if (contaId && tipo === "off_grid") return falharUsuario("Conta de energia se aplica a sistemas On Grid. Para Off Grid, deixe \"Sem conta\".");
   if (contaId) {
     const [c] = await db.select().from(schema.contasEnergia).where(eq(schema.contasEnergia.id, contaId));
-    if (c?.status !== "validada") throw new Error("Use uma conta de energia validada.");
+    if (c?.status !== "validada") return falharUsuario("Use uma conta de energia validada.");
+    if (c.clienteId !== clienteId) return falharUsuario("A conta de energia escolhida pertence a outro cliente.");
     const d = c.dados as DadosConta;
     const der = derivadosConta(d);
     estado.consumoMensal = d.historico.map((v) => v || der.medio || 0);
@@ -62,8 +66,8 @@ export async function criarProposta(fd: FormData) {
     estado.onGrid.fioBKwh = Number((der.fioBComTributos ?? 0).toFixed(4));
     estado.onGrid.cip = d.cip ?? 0;
   }
-  const n = (await db.select({ id: schema.propostas.id }).from(schema.propostas)).length + 1;
-  const codigo = `3L-${new Date().getFullYear()}-${String(n).padStart(4, "0")}`;
+  // Código definitivo usa o id gerado pelo banco: único mesmo com cadastros simultâneos ou exclusões.
+  const codigo = "3L-PENDENTE";
   const [p] = await db
     .insert(schema.propostas)
     .values({
@@ -76,14 +80,19 @@ export async function criarProposta(fd: FormData) {
       dimensionamento: { estado } as never,
     })
     .returning({ id: schema.propostas.id });
+  await db.update(schema.propostas).set({ codigo: `3L-${new Date().getFullYear()}-${String(p.id).padStart(4, "0")}` }).where(eq(schema.propostas.id, p.id));
   await auditar(s.uid, "criar", "proposta", p.id);
   redirect(`/propostas/${p.id}`);
 }
 
 export async function salvarProposta(id: number, estadoCliente: EstadoProposta, condicoesPagamento: string, validadeDias: number) {
   const s = await exigirSessao("propostas");
+  if (!Number.isSafeInteger(id) || id <= 0) return { erro: "Proposta inválida." };
+  if (!Number.isInteger(validadeDias) || validadeDias < 1 || validadeDias > 365) return { erro: "A validade da proposta deve ficar entre 1 e 365 dias." };
+  condicoesPagamento = String(condicoesPagamento ?? "").slice(0, 2000);
+  if (!estadoCliente || typeof estadoCliente !== "object" || !estadoCliente.equipamentos || !estadoCliente.comercial) return { erro: "Dados da proposta inválidos." };
   const [p] = await db.select().from(schema.propostas).where(eq(schema.propostas.id, id));
-  if (!p) throw new Error("Proposta não encontrada.");
+  if (!p) return { erro: "Proposta não encontrada." };
   if (p.statusComercial === "aprovada") return { erro: "Proposta com venda aprovada não pode ser alterada. Crie uma nova versão." };
   const gravado = (p.dimensionamento as { estado: EstadoProposta }).estado;
   let estado = pode(s.perfil, "custos") ? estadoCliente : mesclarSensiveis(estadoCliente, gravado);
@@ -141,6 +150,9 @@ export async function alterarStatusComercial(fd: FormData) {
   const [p] = await db.select().from(schema.propostas).where(eq(schema.propostas.id, id));
   if (!p) return falhar(id, "Proposta não encontrada.");
   const pr = p.precificacao as { precoFinal: number; precoMinimo: number; dre: never } | null;
+  if (status === p.statusComercial) return;
+  if (p.statusComercial === "aprovada" && status !== "perdida")
+    return falhar(id, "Venda já aprovada: para alterar, crie uma nova versão da proposta (ou marque como perdida, se o negócio foi cancelado).");
   if (status === "aprovada") {
     if (p.statusTecnico !== "aprovado") return falhar(id, "A venda só pode ser aprovada após a aprovação técnica do dimensionamento.");
     if (!pr) return falhar(id, "Precificação não calculada.");
@@ -182,9 +194,9 @@ async function gerarComissoes(propostaId: number, vendedorId: number | null, dre
       beneficiarioNome: v?.nome ?? "Sem vendedor",
       regraNome: regra.nome,
       base: regra.base,
-      valorBase: c.base,
+      valorBase: Math.round(c.base * 100) / 100,
       percentual: c.percentualAplicado,
-      valor: c.valor,
+      valor: Math.round(c.valor * 100) / 100,
       status: "venda_aprovada",
     });
   }
@@ -194,7 +206,7 @@ export async function novaVersaoAPartirDeAprovada(fd: FormData) {
   const s = await exigirSessao("dimensionamento");
   const id = Number(fd.get("id"));
   const [p] = await db.select().from(schema.propostas).where(eq(schema.propostas.id, id));
-  if (!p) throw new Error("Proposta não encontrada.");
+  if (!p) return falharUsuario("Proposta não encontrada.");
   const [n] = await db
     .insert(schema.propostas)
     .values({ ...p, id: undefined, codigo: `${p.codigo}-R`, versao: 1, statusComercial: "rascunho", statusTecnico: "preliminar", criadoEm: new Date(), atualizadoEm: new Date() })
