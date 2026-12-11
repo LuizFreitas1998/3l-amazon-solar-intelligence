@@ -47,7 +47,7 @@ export function GraficoBarrasSimples({ dados, formato = "moeda" }: { dados: { no
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={dados} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
         <CartesianGrid stroke="var(--border)" horizontal={false} />
-        <XAxis type="number" tick={eixo} axisLine={false} tickLine={false} tickFormatter={(v) => (formato === "moeda" ? `${Math.round(v / 1000)} mil` : num(v, 0))} />
+        <XAxis type="number" allowDecimals={formato === "moeda"} tick={eixo} axisLine={false} tickLine={false} tickFormatter={(v) => (formato === "moeda" ? `${Math.round(v / 1000)} mil` : num(v, 0))} />
         <YAxis type="category" dataKey="nome" tick={eixo} axisLine={false} tickLine={false} width={130} />
         <Tooltip formatter={(v) => (formato === "moeda" ? moeda(Number(v)) : num(Number(v), 1))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12 }} />
         <Bar dataKey="valor" fill={LARANJA} radius={[0, 4, 4, 0]} isAnimationActive={false} />
