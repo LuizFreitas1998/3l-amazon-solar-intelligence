@@ -86,3 +86,21 @@ describe("colar tabela", () => {
     expect(l[0]).toMatchObject({ sku: "B7", preco: "1.234,50" });
   });
 });
+
+import { indiceMenor, candidatosKit } from "@/lib/catalogo";
+describe("cotação do kit por fornecedor", () => {
+  it("aponta o menor valor informado e ignora vazio", () => {
+    expect(indiceMenor([{ fornecedor: "Aldo Solar", valor: 15000 }, { fornecedor: "Belenus", valor: 14200 }])).toBe(1);
+    expect(indiceMenor([{ fornecedor: "Aldo Solar", valor: 15000 }, { fornecedor: "Belenus", valor: null }])).toBe(0);
+    expect(indiceMenor([{ fornecedor: "Aldo Solar", valor: null }])).toBeNull();
+  });
+  it("lista kits de potência próxima e opções com itens do fornecedor", () => {
+    const k1 = item({ fornecedor: "Belenus", categoria: "kit", descricao: "Kit 5,5 kWp", preco: 14000, esp: { potenciaWp: 5500 } });
+    const k2 = item({ fornecedor: "Belenus", categoria: "kit", descricao: "Kit 10 kWp", preco: 24000, esp: { potenciaWp: 10000 } });
+    const op = { id: "o1", nome: "A", linhas: [linha(mod, 10), linha(inv, 1)], encargos: { frete: null, impostos: null, outros: null, inclusoNoPreco: false }, historico: [], criadoEm: "", atualizadoEm: "" };
+    const c = candidatosKit("Belenus", [k1, k2, mod], [op], 5.5);
+    expect(c.map((x) => x.valor)).toEqual([14000, 24000]);
+    expect(c[1].rotulo).toContain("acima do dimensionado");
+    expect(candidatosKit("Aldo Solar", [k1], [op], 5.5)[0]).toMatchObject({ chave: "opcao:o1", valor: 11000 });
+  });
+});

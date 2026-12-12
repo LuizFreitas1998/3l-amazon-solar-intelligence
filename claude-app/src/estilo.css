@@ -178,3 +178,11 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .rotina-lista{list-style:none;padding:0;margin:6px 0}
 .rotina-lista li{padding:6px 0;border-bottom:1px dashed var(--linha);font-size:14px}
 .rotina .nota{font-size:13px}
+.cot-kit{margin:6px 0 18px}
+.cot-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.cot-card{border:1px solid var(--linha);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.cot-card.menor{border-color:var(--okc);box-shadow:0 0 0 1px var(--okc) inset}
+.cot-card.escolhida{border-color:var(--lar);box-shadow:0 0 0 2px var(--lar) inset}
+.cot-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cot-valor{font-size:24px;font-weight:700}
+.alerta-txt{color:var(--lar)}

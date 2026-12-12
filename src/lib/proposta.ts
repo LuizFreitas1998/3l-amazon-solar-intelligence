@@ -24,6 +24,20 @@ export interface EquipSel {
   manual?: boolean;
 }
 
+export interface CotacaoKit {
+  fornecedor: string;
+  /** Custo do kit em R$; null = não informado. */
+  valor: number | null;
+  /** De onde veio: opção de orçamento, item de kit do catálogo ou valor digitado. */
+  origem: string;
+  referencia?: string;
+  /** Data da consulta ao fornecedor (ISO), quando conhecida. */
+  consultadoEm?: string;
+  precoConfirmado?: boolean;
+  escolhida?: boolean;
+  escolhidaEm?: string;
+}
+
 export interface EstadoProposta {
   tipo: "on_grid" | "off_grid";
   irradiacao: { hsp: number[]; fonte: string; referencia: string; atualizadoEm: string; ficticio?: boolean };
@@ -56,6 +70,8 @@ export interface EstadoProposta {
   parametrosCustos: ParametrosCustos;
   /** Modelo de custos por kit (valor do kit e serviços informados direto). Ausente: modelo detalhado. */
   custosKit?: CustosKit;
+  /** Cotações do kit por fornecedor (ex.: Aldo Solar × Belenus) e a escolhida para o Valor do Kit. */
+  cotacoesKit?: CotacaoKit[];
   itensAdicionais: ItemCusto[];
   comercial: {
     percentuais: Percentual[];

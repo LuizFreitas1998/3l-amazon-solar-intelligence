@@ -11,6 +11,7 @@ export function redigirEstado(e: EstadoProposta): EstadoProposta {
     },
     parametrosCustos: Object.fromEntries(Object.keys(e.parametrosCustos).map((k) => [k, 0])) as never,
     custosKit: e.custosKit ? (Object.fromEntries(Object.entries(e.custosKit).map(([k, v]) => [k, { ...v, valor: 0 }])) as never) : undefined,
+    cotacoesKit: undefined,
     itensAdicionais: [],
     comercial: { ...e.comercial, percentuais: [], margemDesejada: 0, margemMinima: 0, contingencia: 0, comissoesFixas: 0 },
   };
@@ -42,6 +43,7 @@ export function mesclarSensiveis(novo: EstadoProposta, gravado: EstadoProposta):
     },
     parametrosCustos: gravado.parametrosCustos,
     custosKit: gravado.custosKit,
+    cotacoesKit: gravado.cotacoesKit,
     itensAdicionais: gravado.itensAdicionais,
     comercial: { ...gravado.comercial, precoNegociado: novo.comercial.precoNegociado },
   };

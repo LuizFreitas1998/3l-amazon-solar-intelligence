@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { CotacaoKitFornecedores } from "./cotacao-kit";
 import { calcularProposta, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
@@ -146,7 +147,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
           {aba === "dados" && <AbaDados e={e} set={set} p={rasc} setP={setP} />}
           {aba === "equip" && <AbaEquip e={e} set={set} verCustos={st.verCustos} />}
           {aba === "cargas" && <AbaCargas e={e} set={set} />}
-          {aba === "custos" && st.verCustos && <AbaCustos e={e} set={set} res={res} />}
+          {aba === "custos" && st.verCustos && <AbaCustos e={e} set={set} res={res} codigo={rasc?.codigo} />}
           {aba === "resultado" && <AbaResultado e={e} res={res} verCustos={st.verCustos} />}
           {aba === "venda" && <AbaVenda p={rasc} setP={setP} res={res} verCustos={st.verCustos} toast={toast} alterado={alterado} />}
         </div>
@@ -752,7 +753,7 @@ function AbaCargas({ e, set }: { e: EstadoProposta; set: (f: (e: EstadoProposta)
   );
 }
 
-function AbaCustos({ e, set, res }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; res: ResultadoProposta }) {
+function AbaCustos({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; res: ResultadoProposta; codigo?: string }) {
   const st = useEstado();
   const c = e.comercial;
   const grupos = ["Materiais", "Serviços", "Indiretos"] as const;
@@ -764,6 +765,7 @@ function AbaCustos({ e, set, res }: { e: EstadoProposta; set: (f: (e: EstadoProp
       </p>
       {e.custosKit ? (
         <>
+          <CotacaoKitFornecedores e={e} set={set} kwp={res.kwp} codigo={codigo} />
           <CamposKit kit={e.custosKit} kwp={res.kwp} onChange={(k) => set((x) => (x.custosKit = k))} />
           {!(e.custosKit.valorKit.valor > 0) && <p className="sub">Sem valor do kit, o cálculo usa o custo unitário dos equipamentos (aba Equipamentos).</p>}
           <h4>Indiretos</h4>
