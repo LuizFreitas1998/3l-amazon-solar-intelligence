@@ -211,9 +211,14 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   }
   const mod = e.equipamentos.modulo;
   const inv = e.equipamentos.inversor;
-  if (!mod.potenciaWp) erros.push(mod.manual ? "Informe a potência do módulo (Wp)." : "Selecione o módulo fotovoltaico ou digite os dados manualmente.");
+  // Módulo e inversor vêm do kit escolhido na aba Equipamentos.
+  if (!mod.potenciaWp && !inv.potenciaKw && !mod.manual && !inv.manual)
+    erros.push(e.tipo === "off_grid" || e.consumoMensal.some((c) => c > 0) ? "Selecione o kit do sistema na aba Equipamentos (ele define o módulo e o inversor)." : "Preencha o consumo (aba Dados e consumo) para a plataforma sugerir o kit de menor preço.");
+  else {
+    if (!mod.potenciaWp) erros.push(mod.manual ? "Informe a potência do módulo (Wp)." : "O kit escolhido não informa a potência do módulo (W) na composição: escolha outro kit ou corrija a composição no catálogo.");
+    if (!inv.potenciaKw) erros.push(inv.manual ? "Informe a potência do inversor (kW)." : "O kit escolhido não informa a potência do inversor (kW) na composição: escolha outro kit ou corrija a composição no catálogo.");
+  }
   if (mod.manual && mod.potenciaWp && !mod.areaM2) erros.push("Informe a área do módulo (m²).");
-  if (!inv.potenciaKw) erros.push(inv.manual ? "Informe a potência do inversor (kW)." : "Selecione o inversor ou digite os dados manualmente.");
   for (const [n, q] of [["módulo", mod], ["inversor", inv], ["bateria", e.equipamentos.bateria]] as const)
     if (q?.manual && !q.descricao.trim()) erros.push(`Informe a descrição (fabricante e modelo) do ${n === "bateria" ? "banco de baterias" : n}.`);
   if (e.irradiacao.hsp.some((h) => !(h > 0))) erros.push("Informe os 12 valores de HSP (irradiação).");
