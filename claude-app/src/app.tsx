@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosInstalacaoDefinidos, type ParametrosCustos } from "@/lib/engine/bom";
+import { parametrosCustosVazios, custosKitVazios, custosKitDefinidos, type ParametrosCustos, type CustosKit } from "@/lib/engine/bom";
+import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { PREMISSAS_PADRAO, CONFIG_COMERCIAL_PADRAO, SEGMENTO_NOME, UFS, type PremissasFinanceiras } from "@/lib/domain";
 import { BASES_COMISSAO, calcularComissao, type BaseComissao, type RegraComissao } from "@/lib/engine/commissions";
 import { calcularProposta } from "@/lib/proposta";
 import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
-import { STATUS, novaProposta } from "./negocio";
+import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { dadosExemplo } from "./exemplos";
 import { carregarMunicipios } from "./municipios";
@@ -135,7 +136,7 @@ function Painel() {
           Nenhum dado ainda. Comece em <a href="#configuracoes">Configurações</a> definindo os custos de instalação, ou carregue os dados de exemplo (fictícios) para conhecer a plataforma.
         </Aviso>
       )}
-      {st.status !== "carregando" && !custosInstalacaoDefinidos(st.custos?.valores ?? parametrosCustosVazios()) && st.verCustos && (
+      {st.status !== "carregando" && !custosConfigurados() && st.verCustos && (
         <Aviso tipo="alerta">
           Custos de instalação não definidos: novas propostas ficarão com pendência até você cadastrá-los em <a href="#custos-instalacao" onClick={(e) => { e.preventDefault(); ir("configuracoes"); }}>Configurações</a>.
         </Aviso>
@@ -631,6 +632,7 @@ function Configuracoes() {
   const st = useEstado();
   const toast = useToast();
   const [custos, setCustos] = useState<ParametrosCustos>(() => ({ ...parametrosCustosVazios(), ...(st.custos?.valores ?? {}) }));
+  const [kit, setKit] = useState<CustosKit>(() => structuredClone(st.custos?.kit ?? custosKitVazios()));
   const [com, setCom] = useState<ConfigComercial>(() => structuredClone(st.comercial ?? CONFIG_COMERCIAL_PADRAO));
   const [prem, setPrem] = useState<PremissasFinanceiras>(() => ({ ...PREMISSAS_PADRAO, ...(st.premissas ?? {}) }));
   const [emp, setEmp] = useState<ConfigEmpresa>(() => ({ nome: "3L Amazon", cnpj: "", telefone: "", email: "", cidade: "Manaus/AM", ...(st.empresa ?? {}) }));
@@ -643,6 +645,7 @@ function Configuracoes() {
   if (sinal !== sinalVisto) {
     setSinalVisto(sinal);
     setCustos({ ...parametrosCustosVazios(), ...(st.custos?.valores ?? {}) });
+    setKit(structuredClone(st.custos?.kit ?? custosKitVazios()));
     setCom(structuredClone(st.comercial ?? CONFIG_COMERCIAL_PADRAO));
     setPrem({ ...PREMISSAS_PADRAO, ...(st.premissas ?? {}) });
     setEmp({ nome: "3L Amazon", cnpj: "", telefone: "", email: "", cidade: "Manaus/AM", ...(st.empresa ?? {}) });
@@ -697,7 +700,6 @@ function Configuracoes() {
       </section>
     );
 
-  const grupos = ["Materiais", "Serviços", "Indiretos"] as const;
   return (
     <section className="pagina">
       {toast.el}
@@ -712,18 +714,13 @@ function Configuracoes() {
           Premissas da sua empresa, copiadas para cada nova proposta. Sem elas, a proposta fica com pendência.
           {st.custos?.origem === "demonstracao" && <b> Os valores atuais são de exemplo (fictícios).</b>}
         </p>
-        {grupos.map((gr) => (
-          <fieldset key={gr}>
-            <legend>{gr}</legend>
-            <div className="g3">
-              {CAMPOS_CUSTOS_INSTALACAO.filter((k) => k.grupo === gr).map((k) => (
-                <N key={k.chave} rotulo={k.rotulo} unidade={k.percentual ? "%" : k.unidade} escala={k.percentual ? 100 : 1} min={0} valor={custos[k.chave]} disabled={ro} onChange={(v) => setCustos({ ...custos, [k.chave]: v })} />
-              ))}
-            </div>
-          </fieldset>
-        ))}
+        <h3>Custos do projeto</h3>
+        <p className="sub">Padrão para novas propostas; em cada proposta você ajusta os valores reais (ex.: o valor do kit cotado). Use “Por kWp” para estimar pela potência.</p>
+        <CamposKit kit={kit} onChange={setKit} disabled={ro} />
+        <h3>Indiretos</h3>
+        <CamposIndiretos p={custos} onChange={setCustos} disabled={ro} />
         <div className="acoes">
-          <button disabled={ro || !custosInstalacaoDefinidos(custos)} onClick={() => g(() => salvarConfig("custos", { valores: custos, origem: "usuario", atualizadoEm: new Date().toISOString() }), "Custos de instalação salvos.")}>
+          <button disabled={ro || !custosKitDefinidos(kit)} onClick={() => g(() => salvarConfig("custos", { valores: custos, kit, origem: "usuario", atualizadoEm: new Date().toISOString() }), "Custos salvos. Valem para novas propostas.")}>
             Salvar custos de instalação
           </button>
         </div>

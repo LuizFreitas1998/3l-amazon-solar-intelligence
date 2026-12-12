@@ -73,6 +73,7 @@ export function validarEstado(e: EstadoProposta): string[] {
 
     // Custos
     for (const [k, v] of Object.entries(e.parametrosCustos)) naoNeg(`Parâmetro de custo "${k}"`, v);
+    if (e.custosKit) for (const [k, v] of Object.entries(e.custosKit)) naoNeg(`Custo "${k}"`, v?.valor);
     e.itensAdicionais.forEach((it, i) => {
       const n = it.descricao?.trim() || `Item adicional ${i + 1}`;
       naoNeg(`${n}: quantidade`, it.quantidade);

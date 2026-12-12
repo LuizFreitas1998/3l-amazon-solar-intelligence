@@ -132,3 +132,8 @@ main{padding:18px 14px 48px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .local{border-color:var(--laranja)}.local .sub{margin-top:8px}
 .linha-local{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;max-width:620px;margin-bottom:6px}
+.kit{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.kit-linha{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 150px minmax(0,7.5em);gap:10px;align-items:center;padding:10px 12px;border:1.5px solid var(--linha);border-radius:12px}
+.kit-rot b{display:block}.kit-rot small{color:var(--sub);font-size:12.5px}
+.kit-tot{text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:720px){.kit-linha{grid-template-columns:minmax(0,1fr) 130px}.kit-rot{grid-column:1/-1}.kit-tot{grid-column:1/-1;text-align:start}}

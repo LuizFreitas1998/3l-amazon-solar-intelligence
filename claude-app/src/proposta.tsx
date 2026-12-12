@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { calcularProposta, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
-import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios } from "@/lib/engine/bom";
+import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
 import { CATEGORIAS, type CategoriaCusto } from "@/lib/engine/pricing";
 import { DISPONIBILIDADE_KWH } from "@/lib/engine/ongrid";
@@ -8,6 +8,7 @@ import { useEstado, salvar, excluir, temIA, temDownloads, lerContaIA, baixar, ty
 import { STATUS, resumir, comissaoPrevista, tarifaComTributos, comercialAtual, premissasAtuais } from "./negocio";
 import { N, T, S, Kpi, Aviso, Selo, BarrasMensais, FluxoAcumulado, moeda, num, int, pct, anos, useToast, Confirmar } from "./ui";
 import { gerarPdf } from "./pdf";
+import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { grupos as gruposRef, refPorId } from "./referencia";
 import { useMunicipios, buscarMunicipio, irradiacaoDe, type Municipio } from "./municipios";
 import { UFS } from "@/lib/domain";
@@ -757,23 +758,40 @@ function AbaCustos({ e, set, res }: { e: EstadoProposta; set: (f: (e: EstadoProp
   const grupos = ["Materiais", "Serviços", "Indiretos"] as const;
   return (
     <div className="aba">
-      <h3>Custos de instalação desta proposta</h3>
+      <h3>Custos do projeto</h3>
       <p className="sub">
-        Copiados de Configurações quando a proposta foi criada{st.custos?.origem === "demonstracao" ? " (valores de exemplo, fictícios)" : ""}. Alterar aqui vale só para esta proposta.
+        Valores desta proposta, copiados de Configurações quando ela foi criada{st.custos?.origem === "demonstracao" ? " (valores de exemplo, fictícios)" : ""}. Cada um pode ser o valor total ou por kWp.
       </p>
-      <button className="sec" disabled={!st.custos} onClick={() => set((x) => (x.parametrosCustos = { ...parametrosCustosVazios(), ...st.custos!.valores }))}>
-        Recarregar das Configurações
-      </button>
-      {grupos.map((g) => (
-        <fieldset key={g}>
-          <legend>{g}</legend>
-          <div className="g3">
-            {CAMPOS_CUSTOS_INSTALACAO.filter((k) => k.grupo === g).map((k) => (
-              <N key={k.chave} rotulo={k.rotulo} unidade={k.percentual ? "%" : k.unidade} escala={k.percentual ? 100 : 1} min={0} valor={e.parametrosCustos[k.chave]} onChange={(v) => set((x) => (x.parametrosCustos[k.chave] = v))} />
-            ))}
-          </div>
-        </fieldset>
-      ))}
+      {e.custosKit ? (
+        <>
+          <CamposKit kit={e.custosKit} kwp={res.kwp} onChange={(k) => set((x) => (x.custosKit = k))} />
+          {!(e.custosKit.valorKit.valor > 0) && <p className="sub">Sem valor do kit, o cálculo usa o custo unitário dos equipamentos (aba Equipamentos).</p>}
+          <h4>Indiretos</h4>
+          <CamposIndiretos p={e.parametrosCustos} onChange={(p) => set((x) => (x.parametrosCustos = p))} />
+          <button className="sec" disabled={!st.custos} onClick={() => set((x) => { x.parametrosCustos = { ...parametrosCustosVazios(), ...st.custos!.valores }; x.custosKit = st.custos!.kit ? structuredClone(st.custos!.kit) : custosKitVazios(); })}>
+            Recarregar das Configurações
+          </button>
+        </>
+      ) : (
+        <>
+          <Aviso>
+            Esta proposta usa o modelo antigo de custos (materiais e serviços detalhados).{" "}
+            <button className="link" onClick={() => set((x) => (x.custosKit = st.custos?.kit ? structuredClone(st.custos.kit) : custosKitVazios()))}>
+              Usar o modelo por kit
+            </button>
+          </Aviso>
+          {grupos.map((g) => (
+            <fieldset key={g}>
+              <legend>{g}</legend>
+              <div className="g3">
+                {CAMPOS_CUSTOS_INSTALACAO.filter((k) => k.grupo === g).map((k) => (
+                  <N key={k.chave} rotulo={k.rotulo} unidade={k.percentual ? "%" : k.unidade} escala={k.percentual ? 100 : 1} min={0} valor={e.parametrosCustos[k.chave]} onChange={(v) => set((x) => (x.parametrosCustos[k.chave] = v))} />
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </>
+      )}
       <h3>Itens adicionais</h3>
       <div className="scroll">
         <table className="tab">

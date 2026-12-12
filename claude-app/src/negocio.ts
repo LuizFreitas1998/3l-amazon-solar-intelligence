@@ -1,6 +1,6 @@
 import { estadoInicial, calcularProposta, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO } from "@/lib/domain";
-import { parametrosCustosVazios } from "@/lib/engine/bom";
+import { parametrosCustosVazios, custosKitVazios, custosKitDefinidos, custosInstalacaoDefinidos } from "@/lib/engine/bom";
 import { calcularComissao } from "@/lib/engine/commissions";
 import { buscarMunicipio, irradiacaoDe } from "./municipios";
 import { lerEstado, novoId, type Proposta, type ResumoProposta, type ConfigComercial } from "./store";
@@ -48,6 +48,7 @@ export function novaProposta(clienteId: string, tipo: "on_grid" | "off_grid"): P
   e.comercial = { percentuais: c.percentuais, parcelaServicos: c.parcelaServicos, margemDesejada: c.margemDesejada, margemMinima: c.margemMinima, contingencia: c.contingencia, comissoesFixas: 0, precoNegociado: null };
   e.premissas = { ...premissasAtuais() };
   e.parametrosCustos = st.custos ? { ...parametrosCustosVazios(), ...st.custos.valores } : parametrosCustosVazios();
+  e.custosKit = st.custos?.kit ? structuredClone(st.custos.kit) : custosKitVazios();
   const agora = new Date().toISOString();
   const cli = st.clientes[clienteId];
   // Irradiação automática pelo município do cliente, quando ele está cadastrado.
@@ -80,4 +81,10 @@ export function comissaoPrevista(e: EstadoProposta, r: ResultadoProposta) {
 export function tarifaComTributos(te: number, tusd: number, icms: number, pis: number, cofins: number) {
   const div = 1 - icms - pis - cofins;
   return div > 0 ? (te + tusd) / div : NaN;
+}
+
+/** Custos padrão cadastrados em Configurações (modelo por kit ou o detalhado antigo). */
+export function custosConfigurados(): boolean {
+  const c = lerEstado().custos;
+  return !!c && (custosKitDefinidos(c.kit) || custosInstalacaoDefinidos(c.valores));
 }

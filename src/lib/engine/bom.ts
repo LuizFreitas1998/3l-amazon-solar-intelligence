@@ -103,3 +103,79 @@ export function gerarItensOnGrid(args: {
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Modelo de custos por kit: o usuário informa o valor do kit e dos serviços diretamente
+ * (total do projeto ou por kWp). Frete, seguro, garantia e administrativo seguem os percentuais
+ * de `ParametrosCustos`.
+ */
+export type BaseValor = "total" | "kwp";
+export interface ValorCusto {
+  valor: number;
+  base: BaseValor;
+}
+export interface CustosKit {
+  /** Kit fotovoltaico: módulos, inversores, estrutura, cabos e conectores (e baterias no Off Grid). */
+  valorKit: ValorCusto;
+  desenvolvimentoProjeto: ValorCusto;
+  mobilizacao: ValorCusto;
+  instalacao: ValorCusto;
+  materialCa: ValorCusto;
+}
+export const CAMPOS_CUSTOS_KIT: { chave: keyof CustosKit; rotulo: string; dica: string }[] = [
+  { chave: "valorKit", rotulo: "Valor do kit", dica: "Módulos, inversores, estrutura, cabos e conectores (e baterias no Off Grid)" },
+  { chave: "desenvolvimentoProjeto", rotulo: "Desenvolvimento de projeto", dica: "Projeto, ART e homologação" },
+  { chave: "mobilizacao", rotulo: "Mobilização", dica: "Deslocamento e mobilização da equipe" },
+  { chave: "instalacao", rotulo: "Instalação do projeto", dica: "Mão de obra de montagem e comissionamento" },
+  { chave: "materialCa", rotulo: "Material CA", dica: "Cabos CA, disjuntores, DPS e quadro" },
+];
+export function custosKitVazios(): CustosKit {
+  return {
+    valorKit: { valor: 0, base: "total" },
+    desenvolvimentoProjeto: { valor: 0, base: "total" },
+    mobilizacao: { valor: 0, base: "total" },
+    instalacao: { valor: 0, base: "kwp" },
+    materialCa: { valor: 0, base: "kwp" },
+  };
+}
+export const valorAplicado = (c: ValorCusto, kwp: number) => (c.base === "kwp" ? c.valor * kwp : c.valor);
+export function custosKitDefinidos(k: CustosKit | undefined): boolean {
+  return !!k && CAMPOS_CUSTOS_KIT.some((c) => (k[c.chave]?.valor ?? 0) > 0);
+}
+
+export function gerarItensKit(args: {
+  kwp: number;
+  modulos: EquipamentoBOM;
+  inversores: EquipamentoBOM;
+  baterias?: EquipamentoBOM;
+  kit: CustosKit;
+  p: ParametrosCustos;
+}): ItemCusto[] {
+  const { kwp, kit, p } = args;
+  const kwpR = round2(kwp);
+  const linha = (c: ValorCusto, categoria: ItemCusto["categoria"], descricao: string): ItemCusto =>
+    c.base === "kwp" ? { categoria, descricao, quantidade: kwpR, unidade: "kWp", custoUnitario: c.valor } : { categoria, descricao, quantidade: 1, unidade: "vb", custoUnitario: c.valor };
+  const equip = [args.modulos, args.inversores, ...(args.baterias && args.baterias.quantidade > 0 ? [args.baterias] : [])];
+  const itens: ItemCusto[] = [];
+  if (kit.valorKit.valor > 0) {
+    itens.push(linha(kit.valorKit, "kit", "Kit fotovoltaico (módulos, inversores, estrutura, cabos e conectores)"));
+    for (const q of equip) itens.push({ categoria: "kit", descricao: `${q.descricao} (incluso no kit)`, quantidade: q.quantidade, unidade: "un", custoUnitario: 0 });
+  } else {
+    for (const q of equip) itens.push({ categoria: "kit", descricao: q.descricao, quantidade: q.quantidade, unidade: "un", custoUnitario: q.custoUnitario });
+  }
+  itens.push(
+    linha(kit.materialCa, "materiais_ac", "Material CA (cabos, disjuntores, DPS, quadro)"),
+    linha(kit.desenvolvimentoProjeto, "engenharia", "Desenvolvimento de projeto (projeto, ART, homologação)"),
+    linha(kit.instalacao, "execucao", "Instalação do projeto"),
+    linha(kit.mobilizacao, "execucao", "Mobilização"),
+  );
+  const valorKit = itens.filter((i) => i.categoria === "kit").reduce((a, i) => a + i.quantidade * i.custoUnitario, 0);
+  itens.push(
+    { categoria: "frete", descricao: "Frete do kit", quantidade: 1, unidade: "vb", custoUnitario: round2(valorKit * p.fretePctKit) },
+    { categoria: "seguros", descricao: "Seguro de transporte e obra", quantidade: 1, unidade: "vb", custoUnitario: round2(valorKit * p.seguroPctKit) },
+    { categoria: "garantia", descricao: "Reserva de garantia", quantidade: 1, unidade: "vb", custoUnitario: round2(valorKit * p.garantiaPctKit) },
+  );
+  const direto = itens.filter((i) => ["kit", "materiais_ac", "materiais_dc", "engenharia", "execucao", "frete"].includes(i.categoria)).reduce((a, i) => a + i.quantidade * i.custoUnitario, 0);
+  itens.push({ categoria: "administrativo", descricao: "Despesas administrativas", quantidade: 1, unidade: "vb", custoUnitario: round2(direto * p.administrativoPctDireto) });
+  return itens.filter((i) => !(i.custoUnitario === 0 && i.unidade !== "un"));
+}

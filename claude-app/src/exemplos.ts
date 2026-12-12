@@ -1,7 +1,7 @@
 /** Dados de exemplo — TODOS FICTÍCIOS. Só são gravados quando a pessoa pede (Configurações). */
 import { calcularProposta, estadoInicial, type EstadoProposta } from "@/lib/proposta";
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO } from "@/lib/domain";
-import type { ParametrosCustos } from "@/lib/engine/bom";
+import type { ParametrosCustos, CustosKit } from "@/lib/engine/bom";
 import type { Cliente, Equipamento, Proposta } from "./store";
 import { resumir } from "./negocio";
 
@@ -22,6 +22,15 @@ export const CUSTOS_DEMO: ParametrosCustos = {
   seguroPctKit: 0.005,
   administrativoPctDireto: 0.03,
   garantiaPctKit: 0.01,
+};
+
+/** Padrão FICTÍCIO do modelo por kit (sem valor do kit: usa o custo dos equipamentos de exemplo). */
+export const KIT_DEMO: CustosKit = {
+  valorKit: { valor: 0, base: "total" },
+  desenvolvimentoProjeto: { valor: 1200, base: "total" },
+  mobilizacao: { valor: 400, base: "total" },
+  instalacao: { valor: 450, base: "kwp" },
+  materialCa: { valor: 180, base: "kwp" },
 };
 
 export function dadosExemplo(agora = new Date().toISOString()) {
@@ -55,6 +64,7 @@ export function dadosExemplo(agora = new Date().toISOString()) {
     e.premissas = { ...PREMISSAS_PADRAO };
     e.irradiacao = structuredClone(hsp);
     e.parametrosCustos = { ...CUSTOS_DEMO };
+    e.custosKit = structuredClone(KIT_DEMO);
     return e;
   };
   const e1 = base("on_grid");
@@ -100,5 +110,5 @@ export function dadosExemplo(agora = new Date().toISOString()) {
     atualizadoEm: agora,
     versao: 1,
   }));
-  return { equipamentos, clientes, propostas, custos: { valores: CUSTOS_DEMO, origem: "demonstracao" as const, atualizadoEm: agora } };
+  return { equipamentos, clientes, propostas, custos: { valores: CUSTOS_DEMO, kit: KIT_DEMO, origem: "demonstracao" as const, atualizadoEm: agora } };
 }

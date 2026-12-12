@@ -226,3 +226,43 @@ describe("validação de entradas da proposta", async () => {
     expect(r.precificacao).toBeUndefined();
   });
 });
+
+describe("modelo de custos por kit", async () => {
+  const { gerarItensKit, custosKitVazios } = await import("@/lib/engine/bom");
+  const { calcularProposta, estadoInicial } = await import("@/lib/proposta");
+  const p = { ...(await import("@/lib/engine/bom")).parametrosCustosVazios(), fretePctKit: 0.03, administrativoPctDireto: 0.02 };
+  const base = { kwp: 5, modulos: { descricao: "M", quantidade: 10, custoUnitario: 500 }, inversores: { descricao: "I", quantidade: 1, custoUnitario: 4000 } };
+  it("valor do kit substitui o custo dos equipamentos e serviços aceitam total ou por kWp", () => {
+    const kit = custosKitVazios();
+    kit.valorKit = { valor: 12000, base: "total" };
+    kit.instalacao = { valor: 400, base: "kwp" };
+    kit.desenvolvimentoProjeto = { valor: 1000, base: "total" };
+    const itens = gerarItensKit({ ...base, kit, p });
+    const total = (c: string) => itens.filter((i) => i.categoria === c).reduce((a, i) => a + i.quantidade * i.custoUnitario, 0);
+    expect(total("kit")).toBe(12000);
+    expect(total("execucao")).toBe(2000);
+    expect(total("engenharia")).toBe(1000);
+    expect(total("frete")).toBeCloseTo(360, 2);
+    expect(total("administrativo")).toBeCloseTo((12000 + 2000 + 1000 + 360) * 0.02, 2);
+    expect(itens.some((i) => i.descricao === "M (incluso no kit)" && i.quantidade === 10)).toBe(true);
+  });
+  it("sem valor do kit usa o custo unitário dos equipamentos", () => {
+    const kit = custosKitVazios();
+    kit.materialCa = { valor: 100, base: "kwp" };
+    const itens = gerarItensKit({ ...base, kit, p });
+    expect(itens.filter((i) => i.categoria === "kit").reduce((a, i) => a + i.quantidade * i.custoUnitario, 0)).toBe(9000);
+  });
+  it("proposta com kit informado não exige custo unitário dos equipamentos", () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.consumoMensal = Array(12).fill(500);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    e.onGrid.tarifaKwh = 1;
+    e.equipamentos = { modulo: { descricao: "M", custo: 0, potenciaWp: 600, areaM2: 2.7 }, inversor: { descricao: "I", custo: 0, potenciaKw: 5 } };
+    e.custosKit = custosKitVazios();
+    expect(calcularProposta(e).erros.join(" ")).toMatch(/valor do kit/);
+    e.custosKit.valorKit = { valor: 2500, base: "kwp" };
+    const r = calcularProposta(e);
+    expect(r.erros).toEqual([]);
+    expect(r.precificacao!.custoDireto).toBeGreaterThan(2500 * r.kwp - 0.01);
+  });
+});

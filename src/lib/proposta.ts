@@ -4,7 +4,7 @@
  */
 import { dimensionarOnGrid, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
 import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
-import { gerarItensOnGrid, parametrosCustosVazios, custosInstalacaoDefinidos, type ParametrosCustos } from "./engine/bom";
+import { gerarItensOnGrid, gerarItensKit, parametrosCustosVazios, custosInstalacaoDefinidos, custosKitDefinidos, type ParametrosCustos, type CustosKit } from "./engine/bom";
 import { precificar, type ItemCusto, type Percentual, type PrecificacaoResult } from "./engine/pricing";
 import { analisarViabilidade, type ViabilidadeResult } from "./engine/viability";
 import { validarEstado } from "./validacao-proposta";
@@ -54,6 +54,8 @@ export interface EstadoProposta {
   };
   equipamentos: { modulo: EquipSel; inversor: EquipSel; bateria?: EquipSel };
   parametrosCustos: ParametrosCustos;
+  /** Modelo de custos por kit (valor do kit e serviços informados direto). Ausente: modelo detalhado. */
+  custosKit?: CustosKit;
   itensAdicionais: ItemCusto[];
   comercial: {
     percentuais: Percentual[];
@@ -210,27 +212,34 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
     nBat = r.baterias.total;
   }
 
-  out.itens = [
-    ...gerarItensOnGrid({
-      kwp: out.kwp,
-      modulos: { descricao: mod.descricao, quantidade: nMod, custoUnitario: mod.custo },
-      inversores: { descricao: inv.descricao, quantidade: nInv, custoUnitario: inv.custo },
-      baterias: nBat ? { descricao: e.equipamentos.bateria!.descricao, quantidade: nBat, custoUnitario: e.equipamentos.bateria!.custo } : undefined,
-      p: e.parametrosCustos,
-    }),
-    ...e.itensAdicionais,
-  ];
+  const bom = {
+    kwp: out.kwp,
+    modulos: { descricao: mod.descricao, quantidade: nMod, custoUnitario: mod.custo },
+    inversores: { descricao: inv.descricao, quantidade: nInv, custoUnitario: inv.custo },
+    baterias: nBat ? { descricao: e.equipamentos.bateria!.descricao, quantidade: nBat, custoUnitario: e.equipamentos.bateria!.custo } : undefined,
+    p: e.parametrosCustos,
+  };
+  out.itens = [...(e.custosKit ? gerarItensKit({ ...bom, kit: e.custosKit }) : gerarItensOnGrid(bom)), ...e.itensAdicionais];
 
   // Perfis sem acesso a custos recebem os parâmetros ocultos: o preço vem do servidor.
   if (opcoes.somenteTecnico) return out;
   const equipCusto: [string, EquipSel][] = [["módulo", mod], ["inversor", inv]];
   if (e.tipo === "off_grid" && e.equipamentos.bateria) equipCusto.push(["bateria", e.equipamentos.bateria]);
-  const semCusto = equipCusto.filter(([, q]) => !(q.custo > 0)).map(([n]) => n);
+  const kitInformado = !!e.custosKit && e.custosKit.valorKit.valor > 0;
+  const semCusto = kitInformado ? [] : equipCusto.filter(([, q]) => !(q.custo > 0)).map(([n]) => n);
   if (semCusto.length) {
-    erros.push(`Informe o custo unitário de: ${semCusto.join(", ")} (aba Dimensionamento, ou cadastre o preço no banco de equipamentos).`);
+    erros.push(
+      e.custosKit
+        ? `Informe o valor do kit (aba Custos) ou o custo unitário de: ${semCusto.join(", ")}.`
+        : `Informe o custo unitário de: ${semCusto.join(", ")} (aba Dimensionamento, ou cadastre o preço no banco de equipamentos).`,
+    );
     return out;
   }
-  if (!custosInstalacaoDefinidos(e.parametrosCustos)) {
+  if (e.custosKit && !custosKitDefinidos(e.custosKit)) {
+    erros.push("Custos não definidos: informe o valor do kit e dos serviços na aba Custos ou em Configurações.");
+    return out;
+  }
+  if (!e.custosKit && !custosInstalacaoDefinidos(e.parametrosCustos)) {
     erros.push("Custos de instalação não definidos: cadastre-os em Configurações → Custos de instalação (valem para novas propostas) ou na aba Composição de custos desta proposta.");
     return out;
   }

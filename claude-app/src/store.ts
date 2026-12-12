@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { EstadoProposta } from "@/lib/proposta";
-import type { ParametrosCustos } from "@/lib/engine/bom";
+import type { ParametrosCustos, CustosKit } from "@/lib/engine/bom";
 import type { Percentual } from "@/lib/engine/pricing";
 import type { RegraComissao } from "@/lib/engine/commissions";
 import type { PremissasFinanceiras } from "@/lib/domain";
@@ -74,6 +74,8 @@ export interface Proposta {
 
 export interface ConfigCustos {
   valores: ParametrosCustos;
+  /** Valores padrão do modelo por kit para novas propostas. */
+  kit?: CustosKit;
   origem: "usuario" | "demonstracao";
   atualizadoEm?: string;
 }
