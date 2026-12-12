@@ -114,6 +114,7 @@ const CHAVES: [RegExp, CategoriaCatalogo | "inv"][] = [
   [/string ?box|disjuntor|\bdps\b|fusivel|quadro|protecao|seccionador|chave/, "protecao"],
   [/cabo|\bfio\b/, "cabo_ca"],
   [/conector|\bmc4\b|adaptador|derivacao/, "conector"],
+  [/parafuso|porca|arruela|grampo|presilha|fixador|chumbador|rebite|\bclip\b|terminal de aterramento|emenda|tampa de perfil|ponteira|mao francesa|abracadeira/, "fixacao"],
   [/estrutura|perfil|trilho|suporte|gancho|fixacao|telhado|\bsolo\b|\blaje\b/, "estrutura"],
 ];
 export function categorizar(texto: string): CategoriaCatalogo {

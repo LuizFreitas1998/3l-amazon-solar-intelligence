@@ -15,6 +15,7 @@ export type CategoriaCatalogo =
   | "cabo_cc"
   | "cabo_ca"
   | "estrutura"
+  | "fixacao"
   | "protecao"
   | "acessorio";
 
@@ -30,9 +31,12 @@ export const CATEGORIAS: [CategoriaCatalogo, string][] = [
   ["cabo_cc", "Cabos solares CC"],
   ["cabo_ca", "Cabos CA"],
   ["estrutura", "Estruturas de fixação"],
+  ["fixacao", "Fixadores e componentes de montagem"],
   ["protecao", "Proteções e quadros"],
   ["acessorio", "Acessórios"],
 ];
+export const FORNECEDORES = ["Aldo Solar", "Belenus"] as const;
+
 export const nomeCategoria = (c: CategoriaCatalogo) => CATEGORIAS.find((x) => x[0] === c)?.[1] ?? c;
 
 /** Especificações técnicas conhecidas. Ausente = não informado. */
@@ -65,7 +69,7 @@ export interface Especificacoes {
 
 export interface ItemCatalogo {
   id: string;
-  fornecedor: string; // "Aldo Solar"
+  fornecedor: string; // "Aldo Solar", "Belenus"
   sku?: string;
   marca?: string;
   modelo?: string;

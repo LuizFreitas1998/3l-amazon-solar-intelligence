@@ -4,6 +4,7 @@ export const precoLinha = (l: LinhaOrcamento): number | null => (l.precoManual !
 
 export interface ResumoOrcamento {
   porCategoria: { categoria: CategoriaCatalogo; nome: string; subtotal: number; itens: number; semPreco: number }[];
+  porFornecedor: { fornecedor: string; subtotal: number; itens: number; semPreco: number; consultaMaisAntiga: string }[];
   /** Soma só dos itens com preço (confirmado, não confirmado ou ajustado). */
   totalEquipamentos: number;
   /** Parte do total que vem de preço não confirmado ou ajuste manual. */
@@ -20,6 +21,7 @@ export interface ResumoOrcamento {
 
 export function resumirOrcamento(linhas: LinhaOrcamento[], encargos: EncargosOrcamento): ResumoOrcamento {
   const mapa = new Map<CategoriaCatalogo, { subtotal: number; itens: number; semPreco: number }>();
+  const forn = new Map<string, { subtotal: number; itens: number; semPreco: number; consultaMaisAntiga: string }>();
   let total = 0;
   let naoConf = 0;
   const semPreco: LinhaOrcamento[] = [];
@@ -30,6 +32,12 @@ export function resumirOrcamento(linhas: LinhaOrcamento[], encargos: EncargosOrc
     const c = mapa.get(l.item.categoria) ?? { subtotal: 0, itens: 0, semPreco: 0 };
     c.itens += 1;
     const p = precoLinha(l);
+    const f = forn.get(l.item.fornecedor) ?? { subtotal: 0, itens: 0, semPreco: 0, consultaMaisAntiga: l.item.consultadoEm };
+    f.itens += 1;
+    if (p === null) f.semPreco += 1;
+    else f.subtotal += p * l.quantidade;
+    if (l.item.consultadoEm < f.consultaMaisAntiga) f.consultaMaisAntiga = l.item.consultadoEm;
+    forn.set(l.item.fornecedor, f);
     if (p === null) {
       c.semPreco += 1;
       semPreco.push(l);
@@ -56,6 +64,7 @@ export function resumirOrcamento(linhas: LinhaOrcamento[], encargos: EncargosOrc
   if (encargos.outros !== null) enc += encargos.outros;
   return {
     porCategoria: CATEGORIAS.filter(([c]) => mapa.has(c)).map(([c, nome]) => ({ categoria: c, nome, ...mapa.get(c)! })),
+    porFornecedor: [...forn.entries()].map(([fornecedor, v]) => ({ fornecedor, ...v })).sort((a, b) => a.fornecedor.localeCompare(b.fornecedor)),
     totalEquipamentos: total,
     totalNaoConfirmado: naoConf,
     itensSemPreco: semPreco,

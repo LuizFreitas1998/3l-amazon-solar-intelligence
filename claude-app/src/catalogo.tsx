@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CATEGORIAS,
+  FORNECEDORES,
   nomeCategoria,
   lerCsv,
   numeroBR,
@@ -28,7 +29,10 @@ import { useEstado, salvar, novoId, meuId, nomesUsuarios, lerContaIA, temIA, bai
 import { useCatalogo, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
 import { S, T, Kpi, Aviso, Selo, moeda, num, useToast, Confirmar } from "./ui";
 
-const FORNECEDOR = "Aldo Solar";
+const DICA_FORNECEDOR: Record<string, string> = {
+  "Aldo Solar": "kits, módulos, inversores, conectores, cabos, estruturas, proteções e acessórios",
+  Belenus: "estruturas, fixadores, parafusos, suportes, componentes de montagem e acessórios",
+};
 const dataHora = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const linkSeguro = (u?: string) => (u && /^https:\/\//i.test(u) ? u : undefined);
 const agora = () => new Date().toISOString();
@@ -118,8 +122,12 @@ export function PaginaCatalogo() {
   const [comparar, setComparar] = useState<string[]>([]);
   const opcoes = Object.values(cat.opcoes).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
   const op = cat.opcoes[opId] ?? opcoes[0];
-  const ultima = itens.reduce<string | undefined>((m, i) => (!m || i.consultadoEm > m ? i.consultadoEm : m), undefined);
-  const ultimaOrigem = Object.values(cat.lotes).sort((a, b) => b.consultadoEm.localeCompare(a.consultadoEm))[0]?.origem;
+  const porForn = [...new Set([...FORNECEDORES, ...itens.map((i) => i.fornecedor)])].map((f) => {
+    const lote = Object.values(cat.lotes)
+      .filter((l) => l.fornecedor === f)
+      .sort((a, b) => b.consultadoEm.localeCompare(a.consultadoEm))[0];
+    return { f, ultima: lote?.consultadoEm, origem: lote?.origem, n: itens.filter((i) => i.fornecedor === f).length };
+  });
 
   if (!st.verCustos)
     return (
@@ -164,17 +172,25 @@ export function PaginaCatalogo() {
       {toast.el}
       <div className="cab-lista">
         <h1>Catálogo e orçamento de equipamentos</h1>
-        <button onClick={() => setPainel(painel === "consulta" ? "" : "consulta")}>Consultar novamente a {FORNECEDOR}</button>
+        <button onClick={() => setPainel(painel === "consulta" ? "" : "consulta")}>Atualizar preços (nova consulta)</button>
       </div>
-      <p className="sub">
-        Última consulta: <b>{dataHora(ultima)}</b>
-        {ultimaOrigem && <> ({ultimaOrigem})</>}. {itens.length} itens no catálogo. Preços de custo, visíveis só para o responsável e editores.
-      </p>
+      <ul className="fontes">
+        {porForn.map((x) => (
+          <li key={x.f}>
+            <b>{x.f}</b>: {x.ultima ? <>última consulta {dataHora(x.ultima)} ({x.origem}) · {x.n} itens</> : "ainda não consultado"}
+          </li>
+        ))}
+      </ul>
+      <p className="sub">Preços de custo, visíveis só para o responsável e editores.</p>
       {cat.status === "erro" && <Aviso tipo="erro">{cat.erro}</Aviso>}
       {cat.status === "local" && <Aviso tipo="alerta">Armazenamento do Claude indisponível: o catálogo fica só nesta aba.</Aviso>}
-      {ultima && abertoEm - Date.parse(ultima) > 7 * 864e5 && (
-        <Aviso tipo="alerta">A consulta mais recente tem mais de 7 dias. Preços e disponibilidade podem ter mudado: consulte novamente antes de fechar o orçamento.</Aviso>
-      )}
+      {porForn
+        .filter((x) => x.ultima && abertoEm - Date.parse(x.ultima) > 7 * 864e5)
+        .map((x) => (
+          <Aviso key={x.f} tipo="alerta">
+            {x.f}: a consulta mais recente é de {dataHora(x.ultima)}, há mais de 7 dias. Preços e disponibilidade podem ter mudado: consulte novamente antes de fechar o orçamento.
+          </Aviso>
+        ))}
       {(painel === "consulta" || (cat.status === "ok" && !itens.length)) && <Consulta podeEscrever={st.podeEscrever} onFechar={() => setPainel("")} onToast={toast} />}
       <Busca itens={itens} comparar={comparar} setComparar={setComparar} onAdicionar={adicionar} podeEscrever={st.podeEscrever} nomeOpcao={op?.nome} />
       {comparar.length >= 2 && <Comparacao itens={itens.filter((i) => comparar.includes(i.id))} onLimpar={() => setComparar([])} />}
@@ -200,6 +216,7 @@ Responda JSON: {"itens":[{"sku":string|null,"marca":string|null,"modelo":string|
 
 function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; onFechar: () => void; onToast: Toast }) {
   const [modo, setModo] = useState<"planilha" | "colar" | "print">("planilha");
+  const [fornecedor, setFornecedor] = useState<string>(FORNECEDORES[0]);
   const [texto, setTexto] = useState("");
   const [arquivo, setArquivo] = useState("");
   const [quando, setQuando] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16));
@@ -211,7 +228,7 @@ function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; 
 
   const origem = modo === "planilha" ? `Planilha ${arquivo || "importada"}` : modo === "colar" ? "Tabela copiada do portal" : `Print do portal lido por IA${conferido ? ", conferido" : ", não conferido"}`;
   function converter(linhas: Record<string, unknown>[], confirmado: boolean) {
-    const r = converterLinhas(linhas, { fornecedor: FORNECEDOR, origem, consultadoEm, confirmado, novoId });
+    const r = converterLinhas(linhas, { fornecedor, origem, consultadoEm, confirmado, novoId });
     setRes(r);
     if (!r.itens.length) onToast.erro("Nenhum item reconhecido. Confira se a primeira linha tem os nomes das colunas.");
   }
@@ -233,7 +250,7 @@ function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; 
     setSalvando(true);
     const itens = modo === "print" ? res.itens.map((i) => ({ ...i, origem, precoStatus: conferido && i.preco !== null ? ("confirmado" as const) : ("nao_confirmado" as const) })) : res.itens.map((i) => ({ ...i, origem }));
     try {
-      await salvarImportacao(itens, { fornecedor: FORNECEDOR, origem, consultadoEm });
+      await salvarImportacao(itens, { fornecedor, origem, consultadoEm });
       onToast.ok(`${itens.length} itens gravados no catálogo.`);
       setRes(null);
       setTexto("");
@@ -247,10 +264,10 @@ function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; 
 
   return (
     <div className="cartao consulta">
-      <h2>Consulta à {FORNECEDOR}</h2>
+      <h2>Nova consulta a fornecedor</h2>
       <Aviso tipo="alerta">
-        <b>Consulta automática: depende de credencial e de API oficial.</b> A {FORNECEDOR} não publica API para integradores, e esta versão dentro do Claude não guarda usuário e senha. Por isso,
-        traga os dados do portal por um destes meios: exportação em planilha, tabela copiada ou print. Se o portal pedir login, código ou CAPTCHA, faça isso no próprio site e depois volte aqui.
+        <b>Consulta automática à {fornecedor}: depende de credencial e de API oficial.</b> Nem a Aldo Solar nem a Belenus publicam API para integradores, e esta versão dentro do Claude não guarda usuário e
+        senha. Entre no portal do fornecedor com o seu login e traga os dados por planilha, tabela copiada ou print. Se o portal pedir código ou CAPTCHA, conclua no próprio site e depois volte aqui.
       </Aviso>
       {!podeEscrever ? (
         <Aviso tipo="erro">Seu acesso é somente leitura.</Aviso>
@@ -270,11 +287,13 @@ function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; 
             ))}
           </div>
           <div className="g3">
+            <S rotulo="Fornecedor" valor={fornecedor} opcoes={FORNECEDORES.map((f) => [f, f] as [string, string])} onChange={(v) => (setFornecedor(v), setRes(null))} />
             <label className="campo">
               <span>Data e hora da consulta no portal</span>
               <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} />
             </label>
           </div>
+          <p className="sub">Na {fornecedor}, consulte: {DICA_FORNECEDOR[fornecedor] ?? "os itens do projeto"}.</p>
           {modo === "planilha" && (
             <label className="campo">
               <span>Arquivo .csv exportado (colunas como Código, Produto, Marca, Preço, Estoque, Link, Potência…)</span>
@@ -311,7 +330,7 @@ function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; 
           {res && (
             <div className="previa">
               <h3>
-                Prévia: {res.itens.length} itens{res.ignoradas.length ? `, ${res.ignoradas.length} linhas ignoradas` : ""}
+                Prévia ({fornecedor}): {res.itens.length} itens{res.ignoradas.length ? `, ${res.ignoradas.length} linhas ignoradas` : ""}
               </h3>
               <p className="sub">{porCat.map(([n, q]) => `${n}: ${q}`).join(" · ")}</p>
               {modo === "print" && (
@@ -371,6 +390,8 @@ function Busca({ itens, comparar, setComparar, onAdicionar, podeEscrever, nomeOp
   const [q, setQ] = useState("");
   const [catF, setCatF] = useState<CategoriaCatalogo | "">("");
   const [marca, setMarca] = useState("");
+  const [forn, setForn] = useState("");
+  const fornecedores = [...new Set(itens.map((i) => i.fornecedor))].sort();
   const [potMin, setPotMin] = useState<number | undefined>();
   const [potMax, setPotMax] = useState<number | undefined>();
   const [precoMax, setPrecoMax] = useState<number | undefined>();
@@ -388,6 +409,7 @@ function Busca({ itens, comparar, setComparar, onAdicionar, podeEscrever, nomeOp
   const lista = itens
     .filter((i) => !catF || i.categoria === catF)
     .filter((i) => !marca || i.marca === marca)
+    .filter((i) => !forn || i.fornecedor === forn)
     .filter((i) => {
       if (!termos.length) return true;
       const s = `${i.descricao} ${i.marca ?? ""} ${i.modelo ?? ""} ${i.sku ?? ""}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -412,6 +434,7 @@ function Busca({ itens, comparar, setComparar, onAdicionar, podeEscrever, nomeOp
           <span>Buscar</span>
           <input type="search" value={q} placeholder="marca, modelo, SKU ou descrição" onChange={(e) => setQ(e.target.value)} />
         </label>
+        <S rotulo="Fornecedor" valor={forn} opcoes={[["", "Todos"], ...fornecedores.map((f) => [f, f] as [string, string])]} onChange={setForn} />
         <S rotulo="Categoria" valor={catF} opcoes={[["", "Todas"], ...CATEGORIAS]} onChange={setCatF} />
         <S rotulo="Marca" valor={marca} opcoes={[["", "Todas"], ...marcas.map((m) => [m, m] as [string, string])]} onChange={setMarca} />
         <NumLivre rotulo="Potência mínima" unidade={unidadePot} valor={potMin} onChange={setPotMin} />
@@ -463,7 +486,7 @@ function Busca({ itens, comparar, setComparar, onAdicionar, podeEscrever, nomeOp
                     <input type="checkbox" aria-label={`Comparar ${i.descricao}`} checked={comparar.includes(i.id)} onChange={(e) => setComparar(e.target.checked ? [...comparar, i.id].slice(-5) : comparar.filter((x) => x !== i.id))} />
                   </td>
                   <td>
-                    <b>{i.descricao}</b>
+                    <span className="forn">{i.fornecedor}</span> <b>{i.descricao}</b>
                     <small className="sub">
                       {" "}
                       {nomeCategoria(i.categoria)}
@@ -514,6 +537,7 @@ function Busca({ itens, comparar, setComparar, onAdicionar, podeEscrever, nomeOp
 
 function Comparacao({ itens, onLimpar }: { itens: ItemCatalogo[]; onLimpar: () => void }) {
   const linhas: [string, (i: ItemCatalogo) => React.ReactNode][] = [
+    ["Fornecedor", (i) => i.fornecedor],
     ["Categoria", (i) => nomeCategoria(i.categoria)],
     ["Marca / modelo", (i) => [i.marca, i.modelo].filter(Boolean).join(" ") || "não informado"],
     ["SKU", (i) => i.sku || "não informado"],
@@ -610,7 +634,7 @@ function Orcamento({
   const setLinhas = (linhas: LinhaOrcamento[], acao: string) => mexer({ ...op, linhas }, acao);
   async function exportar() {
     if (!op || !resumo) return;
-    const cab = ["Categoria", "SKU", "Marca", "Modelo", "Descrição", "Quantidade", "Preço unitário", "Situação do preço", "Subtotal", "Disponibilidade", "Consultado em", "Origem", "Link"];
+    const cab = ["Fornecedor", "Categoria", "SKU", "Marca", "Modelo", "Descrição", "Quantidade", "Preço unitário", "Situação do preço", "Subtotal", "Disponibilidade", "Consultado em", "Origem", "Link"];
     const esc = (v: unknown) => {
       const s = String(v ?? "");
       return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -618,10 +642,10 @@ function Orcamento({
     const fmt = (n: number | null) => (n === null ? "não informado" : n.toFixed(2).replace(".", ","));
     const linhas = op.linhas.map((l) => {
       const p = precoLinha(l);
-      return [nomeCategoria(l.item.categoria), l.item.sku, l.item.marca, l.item.modelo, l.item.descricao, l.quantidade, fmt(p), l.precoManual !== undefined ? `ajuste manual: ${l.motivoAjuste ?? ""}` : l.item.precoStatus === "confirmado" ? "confirmado" : "não confirmado", fmt(p === null ? null : p * l.quantidade), disponib(l.item), dataHora(l.item.consultadoEm), l.item.origem, linkSeguro(l.item.url) ?? ""];
+      return [l.item.fornecedor, nomeCategoria(l.item.categoria), l.item.sku, l.item.marca, l.item.modelo, l.item.descricao, l.quantidade, fmt(p), l.precoManual !== undefined ? `ajuste manual: ${l.motivoAjuste ?? ""}` : l.item.precoStatus === "confirmado" ? "confirmado" : "não confirmado", fmt(p === null ? null : p * l.quantidade), disponib(l.item), dataHora(l.item.consultadoEm), l.item.origem, linkSeguro(l.item.url) ?? ""];
     });
-    const enc = (n: string, v: number | null) => ["Encargo", "", "", "", n, "", "", op.encargos.inclusoNoPreco ? "incluso no preço" : v === null ? "não confirmado" : "informado", fmt(op.encargos.inclusoNoPreco ? 0 : v)];
-    const csv = [cab, ...linhas, enc("Frete", op.encargos.frete), enc("Impostos", op.encargos.impostos), enc("Outros encargos", op.encargos.outros), ["Total", "", "", "", "", "", "", "", fmt(resumo.totalGeral)]].map((r) => r.map(esc).join(";")).join("\r\n");
+    const enc = (n: string, v: number | null) => ["", "Encargo", "", "", "", n, "", "", op.encargos.inclusoNoPreco ? "incluso no preço" : v === null ? "não confirmado" : "informado", fmt(op.encargos.inclusoNoPreco ? 0 : v)];
+    const csv = [cab, ...linhas, enc("Frete", op.encargos.frete), enc("Impostos", op.encargos.impostos), enc("Outros encargos", op.encargos.outros), ...resumo.porFornecedor.map((f) => ["", `Subtotal ${f.fornecedor}`, "", "", "", "", "", "", "", fmt(f.subtotal)]), ["", "Total", "", "", "", "", "", "", "", fmt(resumo.totalGeral)]].map((r) => r.map(esc).join(";")).join("\r\n");
     try {
       await baixar(`equipamentos-${op.nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-")}.csv`, new Blob(["﻿" + csv], { type: "text/csv" }));
       await auditar(`Orçamento "${op.nome}" exportado`);
@@ -737,7 +761,7 @@ function Orcamento({
                 return (
                   <tr key={l.itemId + idx}>
                     <td>
-                      <b>{l.item.descricao}</b>
+                      <span className="forn">{l.item.fornecedor}</span> <b>{l.item.descricao}</b>
                       <small className="sub">
                         {" "}
                         {nomeCategoria(l.item.categoria)}
@@ -756,7 +780,7 @@ function Orcamento({
                           <option value="">Substituir por…</option>
                           {alternativas.map((i) => (
                             <option key={i.id} value={i.id}>
-                              {i.descricao} · {i.preco === null ? "sem preço" : moeda(i.preco)}
+                              {i.fornecedor} · {i.descricao} · {i.preco === null ? "sem preço" : moeda(i.preco)}
                             </option>
                           ))}
                         </select>
@@ -860,6 +884,27 @@ function Orcamento({
             <Kpi rotulo="Total" valor={moeda(resumo.totalGeral)} destaque sub={resumo.itensSemPreco.length ? `${resumo.itensSemPreco.length} item(ns) sem preço fora do total` : undefined} />
             <Kpi rotulo="Potência" valor={`${num(resumo.potenciaModulosWp / 1000, 2)} kWp`} sub={`${num(resumo.potenciaInversoresKw, 2)} kW em inversores${resumo.potenciaModulosWp && resumo.totalEquipamentos ? ` · ${moeda(resumo.totalEquipamentos / resumo.potenciaModulosWp)}/Wp` : ""}`} />
           </div>
+          {resumo.porFornecedor.length > 0 && (
+            <>
+              <h3>Por fornecedor</h3>
+              <table className="tab compacta">
+                <tbody>
+                  {resumo.porFornecedor.map((f) => (
+                    <tr key={f.fornecedor}>
+                      <td>
+                        <b>{f.fornecedor}</b> <small className="sub">consulta de {dataHora(f.consultaMaisAntiga)}</small>
+                      </td>
+                      <td>
+                        {f.itens} item(ns){f.semPreco ? `, ${f.semPreco} sem preço` : ""}
+                      </td>
+                      <td className="num">{moeda(f.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <h3>Por categoria</h3>
+            </>
+          )}
           {resumo.porCategoria.length > 0 && (
             <table className="tab compacta">
               <tbody>
@@ -1063,6 +1108,7 @@ function CompararOpcoes({ opcoes }: { opcoes: OpcaoEquipamentos[] }) {
                 ["Potência CC", (d) => `${num(d.r.potenciaModulosWp / 1000, 2)} kWp`],
                 ["Potência CA", (d) => `${num(d.r.potenciaInversoresKw, 2)} kW`],
                 ["R$/Wp", (d) => (d.r.potenciaModulosWp ? moeda(d.r.totalGeral / d.r.potenciaModulosWp) : "—")],
+                ["Por fornecedor", (d) => d.r.porFornecedor.map((f) => `${f.fornecedor}: ${moeda(f.subtotal)}`).join(" · ") || "—"],
                 ["Módulo", (d) => d.mod?.descricao ?? "—"],
                 ["Inversor", (d) => d.inv?.descricao ?? "—"],
                 ["Compatibilidade", (d) => (d.erros ? `${d.erros} incompatibilidade(s)` : d.insuf ? `${d.insuf} verificação(ões) sem dados` : "sem incompatibilidades")],
@@ -1087,8 +1133,8 @@ function Importacoes({ podeEscrever, toast }: { podeEscrever: boolean; toast: To
   const cat = useCatalogo();
   const [apagar, setApagar] = useState<string | null>(null);
   const grupos = Object.values(
-    Object.values(cat.lotes).reduce<Record<string, { grupo: string; origem: string; consultadoEm: string; importadoEm: string; usuario: string; n: number }>>((m, l) => {
-      const g = (m[l.grupo] ??= { grupo: l.grupo, origem: l.origem, consultadoEm: l.consultadoEm, importadoEm: l.importadoEm, usuario: l.usuario, n: 0 });
+    Object.values(cat.lotes).reduce<Record<string, { grupo: string; fornecedor: string; origem: string; consultadoEm: string; importadoEm: string; usuario: string; n: number }>>((m, l) => {
+      const g = (m[l.grupo] ??= { grupo: l.grupo, fornecedor: l.fornecedor, origem: l.origem, consultadoEm: l.consultadoEm, importadoEm: l.importadoEm, usuario: l.usuario, n: 0 });
       g.n += l.itens?.length ?? 0;
       return m;
     }, {}),
@@ -1118,6 +1164,7 @@ function Importacoes({ podeEscrever, toast }: { podeEscrever: boolean; toast: To
         <thead>
           <tr>
             <th>Consulta</th>
+            <th>Fornecedor</th>
             <th>Origem</th>
             <th>Itens</th>
             <th>Registrada por</th>
@@ -1128,6 +1175,7 @@ function Importacoes({ podeEscrever, toast }: { podeEscrever: boolean; toast: To
           {grupos.map((g) => (
             <tr key={g.grupo}>
               <td>{dataHora(g.consultadoEm)}</td>
+              <td>{g.fornecedor}</td>
               <td>{g.origem}</td>
               <td>{g.n}</td>
               <td>

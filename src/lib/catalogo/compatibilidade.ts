@@ -82,6 +82,7 @@ export function verificarCompatibilidade(linhas: LinhaOrcamento[], cond: Condico
   const cabosCc = de((i) => i.categoria === "cabo_cc");
   const ests = de((i) => i.categoria === "estrutura");
   const prots = de((i) => i.categoria === "protecao");
+  const fixs = de((i) => i.categoria === "fixacao");
 
   for (const l of linhas) {
     if (precoLinha(l) === null) r.push({ nivel: "insuficiente", tema: "Preço", texto: `${l.item.descricao}: preço não informado.` });
@@ -151,6 +152,15 @@ export function verificarCompatibilidade(linhas: LinhaOrcamento[], cond: Condico
     if (ests.some((l) => !l.item.esp.modulosPorConjunto)) r.push({ nivel: "insuficiente", tema: "Estrutura", texto: "Quantidade de módulos por conjunto não informada: confira a quantidade de estrutura." });
     else if (cap < nMod) r.push({ nivel: "erro", tema: "Estrutura", texto: `Estrutura para ${cap} módulos, mas há ${nMod} módulos.` });
     else r.push({ nivel: "ok", tema: "Estrutura", texto: `Estrutura atende ${cap} módulos.` });
+  }
+
+  // Fixadores (grampos, parafusos, ganchos) da estrutura.
+  if (ests.length && !fixs.length) r.push({ nivel: "aviso", tema: "Fixadores", texto: "Nenhum fixador (grampos, parafusos, emendas) no orçamento: confira se a estrutura já os inclui." });
+  if (ests.length && fixs.length) {
+    const fe = new Set(ests.map((l) => l.item.fornecedor));
+    const outros = fixs.filter((l) => !fe.has(l.item.fornecedor));
+    if (outros.length) r.push({ nivel: "aviso", tema: "Fixadores", texto: `Fixadores de fornecedor diferente da estrutura (${outros.map((l) => l.item.fornecedor).join(", ")}): confirme o perfil e a medida.` });
+    else r.push({ nivel: "ok", tema: "Fixadores", texto: "Fixadores do mesmo fornecedor da estrutura." });
   }
 
   // Baterias.
