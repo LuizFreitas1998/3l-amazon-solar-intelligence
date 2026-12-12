@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import { itensDoDimensionamento, type ResultadoProposta } from "@/lib/proposta";
+import { type ResultadoProposta } from "@/lib/proposta";
 import { CATEGORIAS } from "@/lib/engine/pricing";
 import type { Estado, Proposta } from "./store";
 import { comissaoPrevista, STATUS } from "./negocio";
@@ -143,11 +143,11 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   if (garantias) linhasSist.push(["Garantias de fabricante", garantias]);
   tabela(null, linhasSist, { larguras: { 0: 48 } });
 
-  // Itens do kit (composição sem preços; a escolhida na aba Custos ou, sem ela, o dimensionamento)
+  // Itens do kit (composição sem preços do kit escolhido na aba Custos; sem kit com itens, a seção não aparece)
   const kitEsc = e.cotacoesKit?.find((c) => c.escolhida);
-  const itensKit = (kitEsc?.itens?.length ? kitEsc.itens : itensDoDimensionamento(e, r)).filter((i) => i.descricao.trim());
+  const itensKit = (kitEsc?.itens ?? []).filter((i) => i.descricao.trim());
   if (itensKit.length) {
-    titulo(kitEsc?.itens?.length ? "Itens do kit" : "Principais equipamentos");
+    titulo("Itens do kit");
     tabela(["Qtd.", "Un.", "Item"], itensKit.map((i) => [int(i.quantidade), i.unidade || "un", i.descricao]), { colunasNum: [0], larguras: { 0: 16, 1: 14 } });
   }
 
