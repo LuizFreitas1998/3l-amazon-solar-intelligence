@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import { type ResultadoProposta } from "@/lib/proposta";
+import { nomeTelhado, type ResultadoProposta } from "@/lib/proposta";
 import { CATEGORIAS } from "@/lib/engine/pricing";
 import type { Estado, Proposta } from "./store";
 import { comissaoPrevista, STATUS } from "./negocio";
@@ -131,6 +131,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   const off = r.offGrid;
   const linhasSist: string[][] = [
     ...(p.local ? [["Local de instalação", `${p.local.nome}/${p.local.uf}`]] : []),
+    ...(e.telhado ? [["Tipo de telhado", nomeTelhado(e.telhado)]] : []),
     ["Potência instalada", `${num(r.kwp)} kWp`],
     ["Módulos", `${og?.numeroModulos ?? off?.numeroModulos} × ${mod.descricao} (${int(mod.potenciaWp)} Wp)`],
     ["Inversores", `${og?.numeroInversores ?? off?.inversores} × ${inv.descricao} (${num(inv.potenciaKw, 1)} kW)`],
