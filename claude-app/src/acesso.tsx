@@ -65,8 +65,9 @@ export const normalizarLogin = (s: string) =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
+/** O usuário é o e-mail (minúsculo); ele também é o id do documento em usuarios/. */
 export function validarLogin(s: string): string | null {
-  if (!/^[a-z0-9._-]{3,40}$/.test(s)) return "Use de 3 a 40 caracteres: letras sem acento, números, ponto, hífen ou sublinhado.";
+  if (s.length > 120 || !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(s)) return "Informe um e-mail válido (ex.: nome@3lamazon.com.br).";
   return null;
 }
 export function validarSenha(s: string): string | null {
@@ -184,7 +185,7 @@ export async function entrar(loginBruto: string, senha: string) {
   if (!ok || !u?.ativo) {
     const n = (f?.n ?? 0) + 1;
     falhas[login] = { n, ate: n >= 5 ? Date.now() + Math.min(300, 15 * 2 ** (n - 5)) * 1000 : 0 };
-    throw new Error(u && !u.ativo && ok ? "Este usuário está desativado. Fale com o administrador." : "Usuário ou senha incorretos.");
+    throw new Error(u && !u.ativo && ok ? "Este usuário está desativado. Fale com o administrador." : "E-mail ou senha incorretos.");
   }
   delete falhas[login];
   const s: Sessao = { login, versaoSenha: u.versaoSenha, expira: Date.now() + DURACAO_MS };
@@ -205,7 +206,7 @@ export async function salvarUsuario(dados: { login: string; nome: string; papel:
   if (el) throw new Error(el);
   if (!dados.nome.trim()) throw new Error("Informe o nome.");
   const atual = ea.usuarios[login];
-  if (novo && atual) throw new Error("Já existe um usuário com esse login.");
+  if (novo && atual) throw new Error("Já existe um usuário com esse e-mail.");
   if (!novo && !atual) throw new Error("Usuário não encontrado.");
   if (novo || dados.senha) {
     const es = validarSenha(dados.senha ?? "");
@@ -321,11 +322,11 @@ function TelaEntrar() {
     }
   };
   return (
-    <Moldura titulo="Entrar" sub="Use o usuário e a senha que o administrador cadastrou para você.">
+    <Moldura titulo="Entrar" sub="Use o seu e-mail e a senha que o administrador cadastrou para você.">
       <form onSubmit={enviar} className="login-campos">
         <label className="campo" htmlFor="login-usuario">
-          <span>Usuário</span>
-          <input id="login-usuario" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
+          <span>E-mail</span>
+          <input id="login-usuario" type="email" inputMode="email" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
         </label>
         <CampoSenha id="login-senha" rotulo="Senha" valor={senha} onChange={setSenha} auto="current-password" />
         {erro && (
@@ -371,9 +372,9 @@ function TelaPrimeiroAdmin() {
           <input id="pa-nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required autoFocus />
         </label>
         <label className="campo" htmlFor="pa-login">
-          <span>Usuário</span>
-          <input id="pa-login" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-          <em>Letras sem acento, números, ponto ou hífen.</em>
+          <span>E-mail</span>
+          <input id="pa-login" type="email" inputMode="email" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+          <em>Será o seu usuário para entrar.</em>
         </label>
         <CampoSenha id="pa-senha" rotulo="Senha" valor={senha} onChange={setSenha} auto="new-password" />
         <CampoSenha id="pa-senha2" rotulo="Repita a senha" valor={senha2} onChange={setSenha2} auto="new-password" />
@@ -486,7 +487,7 @@ export function GestaoUsuarios() {
           <thead>
             <tr>
               <th>Nome</th>
-              <th>Usuário</th>
+              <th>E-mail</th>
               <th>Papel</th>
               <th>Situação</th>
               <th>Atualizado</th>
@@ -539,8 +540,8 @@ export function GestaoUsuarios() {
               <input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
             </label>
             <label className="campo">
-              <span>Usuário</span>
-              <input value={f.login} disabled={!f.novo} onChange={(e) => setF({ ...f, login: e.target.value })} autoCapitalize="none" spellCheck={false} autoComplete="off" />
+              <span>E-mail (usuário)</span>
+              <input type="email" inputMode="email" value={f.login} disabled={!f.novo} onChange={(e) => setF({ ...f, login: e.target.value })} autoCapitalize="none" spellCheck={false} autoComplete="off" />
             </label>
             <label className="campo">
               <span>Papel</span>
