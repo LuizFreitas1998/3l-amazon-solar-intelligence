@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { CotacaoKitFornecedores } from "./cotacao-kit";
-import { calcularProposta, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
+import { calcularProposta, nomeTipoSistema, nomeTelhado, TELHADOS, type TipoTelhado, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
 import { CATEGORIAS, type CategoriaCusto } from "@/lib/engine/pricing";
@@ -82,7 +82,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
   const abas: [Aba, string][] = [
     ["dados", "Dados e consumo"],
     ["equip", "Equipamentos"],
-    ...(e.tipo === "off_grid" ? ([["cargas", "Cargas"]] as [Aba, string][]) : []),
+    ...(e.tipo !== "on_grid" ? ([["cargas", e.tipo === "hibrido" ? "Cargas de backup" : "Cargas"]] as [Aba, string][]) : []),
     ...(st.verCustos ? ([["custos", "Custos e preço"]] as [Aba, string][]) : []),
     ["resultado", "Resultado"],
     ["venda", "Venda e documentos"],
@@ -116,7 +116,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
             {rasc.ficticio && <Selo cor="cinza">Exemplo fictício</Selo>}
           </h1>
           <p className="sub">
-            {cliente?.nome ?? "Cliente removido"} · {e.tipo === "on_grid" ? "On Grid" : "Off Grid"} · versão {original?.versao ?? 1}
+            {cliente?.nome ?? "Cliente removido"} · {nomeTipoSistema(e.tipo)}{e.telhado ? ` · telhado ${nomeTelhado(e.telhado).split(" (")[0].toLowerCase()}` : ""} · versão {original?.versao ?? 1}
           </p>
         </div>
         <div className="acoes">
@@ -296,9 +296,17 @@ function AbaDados({ e, set, p, setP }: { e: EstadoProposta; set: (f: (e: EstadoP
   return (
     <div className="aba">
       <p className="intro">Preencha os campos manualmente. A leitura da conta por IA é opcional e só ajuda a preencher; revise sempre os valores.</p>
-      {e.tipo === "on_grid" && <LeituraIA set={set} />}
+      {e.tipo !== "off_grid" && <LeituraIA set={set} />}
       <LocalProjeto p={p} setP={setP} />
-      {e.tipo === "on_grid" && <Grade12 rotulo="Consumo mensal (kWh)" unidade="kWh" valores={e.consumoMensal} onChange={(v) => set((x) => (x.consumoMensal = v))} />}
+      <div className="g3">
+        <S<TipoTelhado | "">
+          rotulo="Tipo de telhado"
+          valor={e.telhado ?? ""}
+          opcoes={[["", "Não informado"], ...(Object.entries(TELHADOS) as [TipoTelhado, string][])]}
+          onChange={(v) => set((x) => (x.telhado = v || undefined))}
+        />
+      </div>
+      {e.tipo !== "off_grid" && <Grade12 rotulo="Consumo mensal (kWh)" unidade="kWh" valores={e.consumoMensal} onChange={(v) => set((x) => (x.consumoMensal = v))} />}
       <Grade12
         rotulo="Irradiação: HSP (kWh/m²·dia)"
         unidade="HSP"
@@ -316,7 +324,7 @@ function AbaDados({ e, set, p, setP }: { e: EstadoProposta; set: (f: (e: EstadoP
       </div>
       {e.irradiacao.ficticio && <Aviso tipo="alerta">Os valores de HSP desta proposta são ilustrativos (fictícios). Substitua pelos dados do local.</Aviso>}
 
-      {e.tipo === "on_grid" && (
+      {e.tipo !== "off_grid" && (
         <>
           <h3>Tarifa e enquadramento</h3>
           <div className="g3">
@@ -540,21 +548,21 @@ const PAPEIS: { chave: "modulo" | "inversor" | "bateria"; nome: string }[] = [
 ];
 
 function AbaEquip({ e, set, verCustos }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; verCustos: boolean }) {
-  const papeis = e.tipo === "off_grid" ? PAPEIS : PAPEIS.slice(0, 2);
+  const papeis = e.tipo === "on_grid" ? PAPEIS.slice(0, 2) : PAPEIS;
   return (
     <div className="aba">
       <p className="intro">Escolha do banco de equipamentos ou digite os dados manualmente.</p>
       {papeis.map((p) => (
         <SelEquip
           key={p.chave}
-          nome={p.nome}
-          tipo={p.chave === "inversor" ? (e.tipo === "off_grid" ? "inversor_offgrid" : "inversor") : p.chave}
+          nome={p.chave === "inversor" && e.tipo === "hibrido" ? "Inversor híbrido" : p.nome}
+          tipo={p.chave === "inversor" ? (e.tipo === "on_grid" ? "inversor" : "inversor_offgrid") : p.chave}
           valor={e.equipamentos[p.chave]}
           verCustos={verCustos}
           onChange={(v) => set((x) => (x.equipamentos[p.chave] = v as EquipSel))}
         />
       ))}
-      {e.tipo === "off_grid" && (
+      {e.tipo !== "on_grid" && (
         <div className="g3">
           <S
             rotulo="Tecnologia da bateria"
@@ -563,7 +571,11 @@ function AbaEquip({ e, set, verCustos }: { e: EstadoProposta; set: (f: (e: Estad
             onChange={(v) => set((x) => (x.offGrid.tecnologia = v))}
           />
           <N rotulo="Tensão do banco" unidade="V" valor={e.offGrid.tensaoBancoV} min={12} max={1000} onChange={(v) => set((x) => (x.offGrid.tensaoBancoV = v))} />
-          <N rotulo="Dias de autonomia" valor={e.offGrid.diasAutonomia} min={0.5} max={10} onChange={(v) => set((x) => (x.offGrid.diasAutonomia = v))} />
+          {e.tipo === "hibrido" ? (
+            <N rotulo="Autonomia do backup" unidade="horas" valor={e.hibrido?.horasBackup ?? 0} min={0.5} max={72} onChange={(v) => set((x) => (x.hibrido = { horasBackup: v }))} />
+          ) : (
+            <N rotulo="Dias de autonomia" valor={e.offGrid.diasAutonomia} min={0.5} max={10} onChange={(v) => set((x) => (x.offGrid.diasAutonomia = v))} />
+          )}
           <N rotulo="Surto do inversor" unidade="× nominal" valor={e.offGrid.inversorSurto} min={1} max={5} onChange={(v) => set((x) => (x.offGrid.inversorSurto = v))} />
           <N rotulo="Margem do inversor" unidade="×" valor={e.offGrid.margemInversor} min={1} max={3} onChange={(v) => set((x) => (x.offGrid.margemInversor = v))} />
         </div>
@@ -682,7 +694,14 @@ function AbaCargas({ e, set }: { e: EstadoProposta; set: (f: (e: EstadoProposta)
   const total = cargas.reduce((a, c) => a + c.quantidade * c.potenciaW * c.horasDia, 0) / 1000;
   return (
     <div className="aba">
-      <p className="intro">O Off Grid é dimensionado pelo perfil de cargas. Consumo diário estimado: <b>{num(total)} kWh/dia</b>.</p>
+      {e.tipo === "hibrido" ? (
+        <p className="intro">
+          No Híbrido, os módulos são dimensionados pelo consumo da conta e as baterias pelas cargas que devem continuar ligadas na falta de energia. Marque como <b>essencial</b> o que fica no backup
+          (sem nenhuma marcada, entram todas). A autonomia em horas fica na aba Equipamentos.
+        </p>
+      ) : (
+        <p className="intro">O Off Grid é dimensionado pelo perfil de cargas. Consumo diário estimado: <b>{num(total)} kWh/dia</b>.</p>
+      )}
       <div className="scroll">
         <table className="tab cargas">
           <thead>
@@ -933,7 +952,7 @@ function AbaResultado({ e, res, verCustos }: { e: EstadoProposta; res: Resultado
   const p = res.precificacao;
   const v = res.viabilidade;
   const comissoes = verCustos ? comissaoPrevista(e, res) : [];
-  const memoria = [...(og?.memoria ?? []), ...(off?.memoria ?? []), ...(verCustos ? (p?.memoria ?? []) : []), ...(v?.memoria ?? [])];
+  const memoria = [...(og?.memoria ?? []), ...(off?.memoria ?? []), ...(res.hibrido?.memoria ?? []), ...(verCustos ? (p?.memoria ?? []) : []), ...(v?.memoria ?? [])];
   return (
     <div className="aba">
       {res.erros.length > 0 && (
@@ -948,7 +967,7 @@ function AbaResultado({ e, res, verCustos }: { e: EstadoProposta; res: Resultado
       )}
       {og && (
         <>
-          <h3>Dimensionamento On Grid</h3>
+          <h3>{e.tipo === "hibrido" ? "Dimensionamento do gerador (conectado à rede)" : "Dimensionamento On Grid"}</h3>
           <div className="kpis">
             <Kpi rotulo="Potência instalada" valor={`${num(og.kwpInstalado)} kWp`} sub={`necessária ${num(og.kwpNecessario)} kWp`} />
             <Kpi rotulo="Módulos" valor={int(og.numeroModulos)} />
@@ -989,6 +1008,27 @@ function AbaResultado({ e, res, verCustos }: { e: EstadoProposta; res: Resultado
             <Aviso tipo="alerta">
               <ul>
                 {off.alertas.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </Aviso>
+          )}
+        </>
+      )}
+      {res.hibrido && (
+        <>
+          <h3>Backup com baterias (Híbrido)</h3>
+          <div className="kpis">
+            <Kpi rotulo="Cargas de backup" valor={`${int(res.hibrido.potenciaBackupW)} W`} sub={`${res.hibrido.cargasConsideradas} carga(s) · partida ${int(res.hibrido.potenciaPicoW)} W`} />
+            <Kpi rotulo="Energia de backup" valor={`${num(res.hibrido.energiaBackupKwh)} kWh`} sub={`${num(e.hibrido?.horasBackup ?? 0, 1)} h desejadas`} />
+            <Kpi rotulo="Banco de baterias" valor={`${res.hibrido.baterias.total} un.`} sub={`${res.hibrido.baterias.emSerie} em série × ${res.hibrido.baterias.strings} · ${num(res.hibrido.baterias.capacidadeTotalKwh, 1)} kWh`} />
+            <Kpi rotulo="Autonomia real" valor={`${num(res.hibrido.autonomiaRealH, 1)} h`} sub={`capacidade útil ${num(res.hibrido.capacidadeUtilKwh, 1)} kWh`} />
+            <Kpi rotulo="Recarga do banco" valor={res.hibrido.tempoRecargaH != null ? `${num(res.hibrido.tempoRecargaH, 1)} h de sol` : "—"} />
+          </div>
+          {res.hibrido.alertas.length > 0 && (
+            <Aviso tipo="alerta">
+              <ul>
+                {res.hibrido.alertas.map((a) => (
                   <li key={a}>{a}</li>
                 ))}
               </ul>

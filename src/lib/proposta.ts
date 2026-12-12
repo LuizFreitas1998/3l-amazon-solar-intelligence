@@ -4,6 +4,7 @@
  */
 import { dimensionarOnGrid, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
 import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
+import { dimensionarBackup, type BackupResult } from "./engine/hibrido";
 import { gerarItensOnGrid, gerarItensKit, parametrosCustosVazios, custosInstalacaoDefinidos, custosKitDefinidos, type ParametrosCustos, type CustosKit } from "./engine/bom";
 import { precificar, type ItemCusto, type Percentual, type PrecificacaoResult } from "./engine/pricing";
 import { analisarViabilidade, type ViabilidadeResult } from "./engine/viability";
@@ -23,6 +24,26 @@ export interface EquipSel {
   /** Digitado à mão na proposta, sem vínculo com o banco de equipamentos. */
   manual?: boolean;
 }
+
+export type TipoSistema = "on_grid" | "off_grid" | "hibrido";
+export const TIPOS_SISTEMA: Record<TipoSistema, { nome: string; descricao: string }> = {
+  on_grid: { nome: "On Grid", descricao: "On Grid (conectado à rede)" },
+  off_grid: { nome: "Off Grid", descricao: "Off Grid (isolado, com baterias)" },
+  hibrido: { nome: "Híbrido", descricao: "Híbrido (rede + baterias de backup)" },
+};
+export const nomeTipoSistema = (t: string) => TIPOS_SISTEMA[t as TipoSistema]?.nome ?? t;
+
+export type TipoTelhado = "ceramico" | "fibrocimento" | "metalico" | "laje" | "solo" | "carport" | "outro";
+export const TELHADOS: Record<TipoTelhado, string> = {
+  ceramico: "Cerâmico (telha colonial/portuguesa)",
+  fibrocimento: "Fibrocimento",
+  metalico: "Metálico (telha trapezoidal/zipada)",
+  laje: "Laje",
+  solo: "Solo",
+  carport: "Carport / garagem",
+  outro: "Outro",
+};
+export const nomeTelhado = (t?: string) => (t ? (TELHADOS[t as TipoTelhado] ?? t) : "");
 
 export interface ItemKit {
   descricao: string;
@@ -47,7 +68,11 @@ export interface CotacaoKit {
 }
 
 export interface EstadoProposta {
-  tipo: "on_grid" | "off_grid";
+  tipo: TipoSistema;
+  /** Tipo de telhado/estrutura onde o sistema será instalado. */
+  telhado?: TipoTelhado;
+  /** Híbrido: autonomia do banco de baterias para as cargas de backup (usa offGrid.cargas, tecnologia e tensão). */
+  hibrido?: { horasBackup: number };
   irradiacao: { hsp: number[]; fonte: string; referencia: string; atualizadoEm: string; ficticio?: boolean };
   consumoMensal: number[];
   onGrid: {
@@ -94,7 +119,7 @@ export interface EstadoProposta {
 }
 
 /** Equipamentos principais vindos do dimensionamento (quando o kit não traz composição própria). */
-export function itensDoDimensionamento(e: EstadoProposta, r: { onGrid?: OnGridResult; offGrid?: OffGridResult }): ItemKit[] {
+export function itensDoDimensionamento(e: EstadoProposta, r: { onGrid?: OnGridResult; offGrid?: OffGridResult; hibrido?: BackupResult }): ItemKit[] {
   const mod = e.equipamentos.modulo;
   const inv = e.equipamentos.inversor;
   const bat = e.equipamentos.bateria;
@@ -104,13 +129,15 @@ export function itensDoDimensionamento(e: EstadoProposta, r: { onGrid?: OnGridRe
   const com = (pref: string, d: string, extra?: string) => `${/^\s*(m[oó]dulo|inversor|bateria|microinversor)/i.test(d) ? "" : `${pref} `}${d}${extra ? ` (${extra})` : ""}`;
   if (nMod && mod.descricao) out.push({ descricao: com("Módulo fotovoltaico", mod.descricao, mod.potenciaWp ? `${mod.potenciaWp} Wp` : undefined), quantidade: nMod, unidade: "un" });
   if (nInv && inv.descricao) out.push({ descricao: com("Inversor", inv.descricao, inv.potenciaKw ? `${String(inv.potenciaKw).replace(".", ",")} kW` : undefined), quantidade: nInv, unidade: "un" });
-  if (bat?.descricao && r.offGrid?.baterias.total) out.push({ descricao: com("Bateria", bat.descricao), quantidade: r.offGrid.baterias.total, unidade: "un" });
+  const nBat = r.offGrid?.baterias.total ?? r.hibrido?.baterias.total;
+  if (bat?.descricao && nBat) out.push({ descricao: com("Bateria", bat.descricao), quantidade: nBat, unidade: "un" });
   return out;
 }
 
 export interface ResultadoProposta {
   onGrid?: OnGridResult;
   offGrid?: OffGridResult;
+  hibrido?: BackupResult;
   kwp: number;
   geracaoMensal: number[];
   geracaoAnual: number;
@@ -120,9 +147,11 @@ export interface ResultadoProposta {
   erros: string[];
 }
 
-export function estadoInicial(tipo: "on_grid" | "off_grid", anoInicio: number): EstadoProposta {
+export function estadoInicial(tipo: TipoSistema, anoInicio: number, telhado?: TipoTelhado): EstadoProposta {
   return {
     tipo,
+    ...(telhado ? { telhado } : {}),
+    ...(tipo === "hibrido" ? { hibrido: { horasBackup: 4 } } : {}),
     irradiacao: { hsp: Array(12).fill(0), fonte: "", referencia: "", atualizadoEm: "" },
     consumoMensal: Array(12).fill(0),
     onGrid: {
@@ -187,7 +216,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   let nMod = 0;
   let nInv = 0;
   let nBat = 0;
-  if (e.tipo === "on_grid") {
+  if (e.tipo !== "off_grid") {
     if (e.consumoMensal.every((c) => !c)) {
       erros.push("Informe o histórico de consumo (ou vincule uma conta validada).");
       return out;
@@ -218,6 +247,30 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
     nMod = r.numeroModulos;
     nInv = r.numeroInversores;
     if (!(e.onGrid.tarifaKwh > 0)) erros.push("Informe a tarifa com tributos (R$/kWh) para calcular economia e viabilidade.");
+    if (e.tipo === "hibrido") {
+      const bat = e.equipamentos.bateria;
+      if (!bat?.capacidadeKwh || !bat.tensaoV) {
+        erros.push(bat?.manual ? "Informe a capacidade (kWh) e a tensão (V) da bateria." : "Selecione a bateria ou digite os dados manualmente.");
+        return out;
+      }
+      const h = capturar(erros, () =>
+        dimensionarBackup({
+          cargas: e.offGrid.cargas,
+          horasBackup: e.hibrido?.horasBackup ?? 0,
+          tecnologia: e.offGrid.tecnologia,
+          tensaoBancoV: e.offGrid.tensaoBancoV,
+          bateria: { capacidadeKwh: bat.capacidadeKwh!, tensaoV: bat.tensaoV! },
+          potenciaInversoresKw: r.numeroInversores * inv.potenciaKw!,
+          inversorSurto: e.offGrid.inversorSurto,
+          margemInversor: e.offGrid.margemInversor,
+          kwpInstalado: r.kwpInstalado,
+          pr: r.pr,
+        }),
+      );
+      if (!h) return out;
+      out.hibrido = h;
+      nBat = h.baterias.total;
+    }
   } else {
     const bat = e.equipamentos.bateria;
     if (!bat?.capacidadeKwh || !bat.tensaoV) {
@@ -263,7 +316,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   // Perfis sem acesso a custos recebem os parâmetros ocultos: o preço vem do servidor.
   if (opcoes.somenteTecnico) return out;
   const equipCusto: [string, EquipSel][] = [["módulo", mod], ["inversor", inv]];
-  if (e.tipo === "off_grid" && e.equipamentos.bateria) equipCusto.push(["bateria", e.equipamentos.bateria]);
+  if (e.tipo !== "on_grid" && e.equipamentos.bateria) equipCusto.push(["bateria", e.equipamentos.bateria]);
   const kitInformado = !!e.custosKit && e.custosKit.valorKit.valor > 0;
   const semCusto = kitInformado ? [] : equipCusto.filter(([, q]) => !(q.custo > 0)).map(([n]) => n);
   if (semCusto.length) {
@@ -299,7 +352,10 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
 
   const p = e.premissas;
   const capex = out.precificacao.precoFinal;
-  if (e.tipo === "on_grid" && e.onGrid.tarifaKwh > 0) {
+  const tecBat = TECNOLOGIAS_BATERIA[e.offGrid.tecnologia];
+  // Híbrido: a bateria cicla só nas faltas de rede; a troca segue a vida útil típica (ciclos ÷ 365, limitada a 15 anos).
+  const vidaBatHib = Math.min(15, Math.max(1, Math.round(tecBat.ciclos / 365)));
+  if (e.tipo !== "off_grid" && e.onGrid.tarifaKwh > 0) {
     out.viabilidade = capturar(erros, () =>
       analisarViabilidade({
         capex,
@@ -319,6 +375,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
         degradacaoAno1: p.degradacaoAno1,
         opexAnualPct: p.opexAnualPct,
         substituicaoInversor: p.substituicaoInversorAno > 0 ? { ano: p.substituicaoInversorAno, custo: inv.custo * nInv || capex * p.substituicaoInversorPctCapex } : undefined,
+        substituicaoBateria: nBat && vidaBatHib < p.horizonteAnos ? { ano: vidaBatHib, custo: (e.equipamentos.bateria?.custo ?? 0) * nBat } : undefined,
         valorResidualPct: p.valorResidualPct,
         fatorEmissaoTco2Mwh: p.fatorEmissaoTco2Mwh,
       }),

@@ -25,7 +25,7 @@ export function validarEstado(e: EstadoProposta): string[] {
 
   try {
     // Consumo e irradiação
-    if (e.tipo === "on_grid") e.consumoMensal.forEach((c, i) => naoNeg(`Consumo do mês ${i + 1} (kWh)`, c));
+    if (e.tipo !== "off_grid") e.consumoMensal.forEach((c, i) => naoNeg(`Consumo do mês ${i + 1} (kWh)`, c));
 
     // Equipamentos
     const { modulo, inversor, bateria } = e.equipamentos;
@@ -34,7 +34,7 @@ export function validarEstado(e: EstadoProposta): string[] {
     if (modulo.potenciaWp != null && modulo.potenciaWp !== 0) checar("Potência do módulo (Wp)", modulo.potenciaWp, { min: 0, minExclusivo: true });
     if (inversor.potenciaKw != null && inversor.potenciaKw !== 0) checar("Potência do inversor (kW)", inversor.potenciaKw, { min: 0, minExclusivo: true });
     if (modulo.areaM2 != null && modulo.areaM2 !== 0) checar("Área do módulo (m²)", modulo.areaM2, { min: 0, minExclusivo: true });
-    if (e.tipo === "off_grid" && bateria) {
+    if (e.tipo !== "on_grid" && bateria) {
       naoNeg("Custo da bateria", bateria.custo);
       if (bateria.capacidadeKwh) checar("Capacidade da bateria (kWh)", bateria.capacidadeKwh, { min: 0, minExclusivo: true });
       if (bateria.tensaoV) checar("Tensão da bateria (V)", bateria.tensaoV, { min: 0, minExclusivo: true });
@@ -45,7 +45,7 @@ export function validarEstado(e: EstadoProposta): string[] {
     const nomesPerdas: Record<string, string> = { temperatura: "temperatura", sujeira: "sujeira", sombreamento: "sombreamento", cabeamento: "cabeamento", inversor: "inversor", mismatch: "mismatch", indisponibilidade: "indisponibilidade" };
     for (const [k, v] of Object.entries(og.perdas)) fracao(`Perda por ${nomesPerdas[k] ?? k}`, v, 0.5);
     checar("Ano de início", og.anoInicio, { min: 2020, max: 2100, inteiro: true }, String);
-    if (e.tipo === "on_grid") {
+    if (e.tipo !== "off_grid") {
       checar("Percentual de compensação", og.percentualCompensacao, { min: 0, minExclusivo: true, max: 2 }, PCT);
       checar("Relação DC/AC alvo", og.relacaoDcAcAlvo, { min: 0.5, max: 2 });
       checar("Fator de ocupação de área", og.fatorOcupacaoArea, { min: 1, max: 3 });
@@ -53,9 +53,11 @@ export function validarEstado(e: EstadoProposta): string[] {
       naoNeg("Tarifa com tributos (R$/kWh)", og.tarifaKwh);
       naoNeg("Fio B com tributos (R$/kWh)", og.fioBKwh);
       naoNeg("CIP / iluminação pública (R$)", og.cip);
-    } else {
+    }
+    if (e.tipo !== "on_grid") {
       const of = e.offGrid;
-      checar("Dias de autonomia", of.diasAutonomia, { min: 0, max: 15 });
+      if (e.tipo === "off_grid") checar("Dias de autonomia", of.diasAutonomia, { min: 0, max: 15 });
+      else checar("Horas de backup", e.hibrido?.horasBackup ?? 0, { min: 0, max: 72 });
       checar("Tensão do banco (V)", of.tensaoBancoV, { min: 12, max: 1000 });
       checar("Fator de surto do inversor", of.inversorSurto, { min: 1, max: 10 });
       checar("Margem do inversor", of.margemInversor, { min: 1, max: 3 });

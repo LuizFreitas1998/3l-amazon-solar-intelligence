@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import { type ResultadoProposta } from "@/lib/proposta";
+import { nomeTelhado, type ResultadoProposta } from "@/lib/proposta";
 import { CATEGORIAS } from "@/lib/engine/pricing";
 import type { Estado, Proposta } from "./store";
 import { comissaoPrevista, STATUS } from "./negocio";
@@ -124,16 +124,23 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   // Sistema
   const mod = e.equipamentos.modulo;
   const inv = e.equipamentos.inversor;
-  titulo(e.tipo === "on_grid" ? "Sistema fotovoltaico conectado à rede (On Grid)" : "Sistema fotovoltaico isolado (Off Grid)");
+  titulo(
+    e.tipo === "on_grid" ? "Sistema fotovoltaico conectado à rede (On Grid)" : e.tipo === "hibrido" ? "Sistema fotovoltaico híbrido (rede + baterias de backup)" : "Sistema fotovoltaico isolado (Off Grid)",
+  );
   const og = r.onGrid;
   const off = r.offGrid;
   const linhasSist: string[][] = [
     ...(p.local ? [["Local de instalação", `${p.local.nome}/${p.local.uf}`]] : []),
+    ...(e.telhado ? [["Tipo de telhado", nomeTelhado(e.telhado)]] : []),
     ["Potência instalada", `${num(r.kwp)} kWp`],
     ["Módulos", `${og?.numeroModulos ?? off?.numeroModulos} × ${mod.descricao} (${int(mod.potenciaWp)} Wp)`],
     ["Inversores", `${og?.numeroInversores ?? off?.inversores} × ${inv.descricao} (${num(inv.potenciaKw, 1)} kW)`],
     ["Geração estimada", `${int(r.geracaoAnual)} kWh/ano  ·  média ${int(r.geracaoAnual / 12)} kWh/mês`],
   ];
+  if (r.hibrido && e.equipamentos.bateria) {
+    linhasSist.push(["Baterias (backup)", `${r.hibrido.baterias.total} × ${e.equipamentos.bateria.descricao}  ·  ${num(r.hibrido.baterias.capacidadeTotalKwh, 1)} kWh`]);
+    linhasSist.push(["Autonomia na falta de rede", `${num(r.hibrido.autonomiaRealH, 1)} h para ${int(r.hibrido.potenciaBackupW)} W de cargas essenciais`]);
+  }
   if (og) linhasSist.push(["Área de telhado estimada", `${num(og.areaNecessaria, 1)} m²`]);
   if (off && e.equipamentos.bateria) {
     linhasSist.push(["Baterias", `${off.baterias.total} × ${e.equipamentos.bateria.descricao}  ·  ${num(off.baterias.capacidadeTotalKwh, 1)} kWh`]);
@@ -158,7 +165,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   }
   const meses = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   const ger = r.geracaoMensal;
-  const cons = e.tipo === "on_grid" ? e.consumoMensal : null;
+  const cons = e.tipo !== "off_grid" ? e.consumoMensal : null;
   const maxV = Math.max(1, ...ger, ...(cons ?? []));
   const gh = 38;
   const gw = W - 2 * M;
@@ -273,7 +280,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   const prem = e.premissas;
   const nota =
     `Estimativas calculadas pelo motor determinístico da plataforma. Irradiação: ${e.irradiacao.fonte || "informada manualmente"}. ` +
-    (e.tipo === "on_grid" ? `Tarifa considerada: R$ ${num(e.onGrid.tarifaKwh, 4)}/kWh com tributos; enquadramento ${e.onGrid.enquadramento}. ` : "") +
+    (e.tipo !== "off_grid" ? `Tarifa considerada: R$ ${num(e.onGrid.tarifaKwh, 4)}/kWh com tributos; enquadramento ${e.onGrid.enquadramento}. ` : "") +
     `Reajuste tarifário de ${pct(prem.reajusteTarifario)} a.a., degradação de ${pct(prem.degradacaoAnual)} a.a. e O&M de ${pct(prem.opexAnualPct)} do investimento por ano. ` +
     "A geração real depende do clima, sombreamento e operação; os valores não constituem garantia de geração ou economia.";
   doc.text(doc.splitTextToSize(t(nota), W - 2 * M), M, y);

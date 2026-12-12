@@ -4,7 +4,7 @@ import { parametrosCustosVazios, custosKitVazios, custosKitDefinidos, type Param
 import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { PREMISSAS_PADRAO, CONFIG_COMERCIAL_PADRAO, SEGMENTO_NOME, UFS, type PremissasFinanceiras } from "@/lib/domain";
 import { BASES_COMISSAO, calcularComissao, type BaseComissao, type RegraComissao } from "@/lib/engine/commissions";
-import { calcularProposta } from "@/lib/proposta";
+import { calcularProposta, nomeTipoSistema, TIPOS_SISTEMA, TELHADOS, type TipoSistema, type TipoTelhado } from "@/lib/proposta";
 import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
@@ -187,7 +187,7 @@ function ListaPropostas({ lista }: { lista: ReturnType<typeof Object.values<impo
                 {st.clientes[p.clienteId]?.nome ?? "—"}
                 {p.ficticio && !/fict[ií]cio/i.test(st.clientes[p.clienteId]?.nome ?? "") && <small className="fict"> fictício</small>}
               </td>
-              <td>{p.estado.tipo === "on_grid" ? "On Grid" : "Off Grid"}</td>
+              <td>{nomeTipoSistema(p.estado.tipo)}</td>
               <td>{num(p.resumo.kwp)} kWp</td>
               <td>{moeda(p.resumo.preco)}</td>
               <td>{p.resumo.payback != null ? anos(p.resumo.payback) : "—"}</td>
@@ -207,7 +207,8 @@ function Propostas() {
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
   const [cli, setCli] = useState("");
-  const [tipo, setTipo] = useState<"on_grid" | "off_grid">("on_grid");
+  const [tipo, setTipo] = useState<TipoSistema>("on_grid");
+  const [telhado, setTelhado] = useState<TipoTelhado | "">("");
   const [criando, setCriando] = useState(false);
   const toast = useToast();
   const clientes = Object.values(st.clientes).sort((a, b) => a.nome.localeCompare(b.nome));
@@ -222,7 +223,7 @@ function Propostas() {
     if (!cli) return toast.erro("Escolha o cliente.");
     setCriando(true);
     try {
-      const p = novaProposta(cli, tipo);
+      const p = novaProposta(cli, tipo, telhado || undefined);
       await salvar("propostas", p);
       ir(`proposta-${p.id}`);
     } catch (e) {
@@ -244,12 +245,10 @@ function Propostas() {
               <S
                 rotulo="Tipo de sistema"
                 valor={tipo}
-                opcoes={[
-                  ["on_grid", "On Grid (conectado à rede)"],
-                  ["off_grid", "Off Grid (isolado, com baterias)"],
-                ]}
+                opcoes={(Object.entries(TIPOS_SISTEMA) as [TipoSistema, { descricao: string }][]).map(([k, v]) => [k, v.descricao] as [TipoSistema, string])}
                 onChange={setTipo}
               />
+              <S<TipoTelhado | ""> rotulo="Tipo de telhado" valor={telhado} opcoes={[["", "Selecione…"], ...(Object.entries(TELHADOS) as [TipoTelhado, string][])]} onChange={setTelhado} />
               <button onClick={criar} disabled={criando}>
                 {criando ? "Criando…" : "Criar e dimensionar"}
               </button>

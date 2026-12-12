@@ -1,4 +1,4 @@
-import { estadoInicial, calcularProposta, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
+import { estadoInicial, calcularProposta, nomeTipoSistema, type EstadoProposta, type ResultadoProposta, type TipoSistema, type TipoTelhado } from "@/lib/proposta";
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO } from "@/lib/domain";
 import { parametrosCustosVazios, custosKitVazios, custosKitDefinidos, custosInstalacaoDefinidos } from "@/lib/engine/bom";
 import { calcularComissao } from "@/lib/engine/commissions";
@@ -40,10 +40,10 @@ export function proximoCodigo(): string {
   return `3L-${ano}-${String(n + 1).padStart(4, "0")}`;
 }
 
-export function novaProposta(clienteId: string, tipo: "on_grid" | "off_grid"): Proposta {
+export function novaProposta(clienteId: string, tipo: TipoSistema, telhado?: TipoTelhado): Proposta {
   const st = lerEstado();
   const ano = new Date().getFullYear() + 1;
-  const e = estadoInicial(tipo, ano);
+  const e = estadoInicial(tipo, ano, telhado);
   const c = comercialAtual();
   e.comercial = { percentuais: c.percentuais, parcelaServicos: c.parcelaServicos, margemDesejada: c.margemDesejada, margemMinima: c.margemMinima, contingencia: c.contingencia, comissoesFixas: 0, precoNegociado: null };
   e.premissas = { ...premissasAtuais() };
@@ -59,7 +59,7 @@ export function novaProposta(clienteId: string, tipo: "on_grid" | "off_grid"): P
     id: novoId(),
     codigo: proximoCodigo(),
     clienteId,
-    titulo: `Sistema ${tipo === "on_grid" ? "On Grid" : "Off Grid"}${cli ? ` · ${cli.nome}` : ""}`,
+    titulo: `Sistema ${nomeTipoSistema(tipo)}${cli ? ` · ${cli.nome}` : ""}`,
     estado: e,
     resumo: resumir(calcularProposta(e)),
     statusComercial: "rascunho",
