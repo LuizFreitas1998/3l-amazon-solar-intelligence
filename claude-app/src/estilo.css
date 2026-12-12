@@ -196,6 +196,7 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .kit-conteudo{margin-top:10px;padding-top:10px;border-top:1px dashed var(--linha)}
 .kit-conteudo ul{margin:0;padding-left:18px}
 .kits-vazio{padding:12px;border:1px dashed var(--linha);border-radius:12px}
+.comp-kits tr.sel td{background:light-dark(#fdf0e8,#2a1d14)}.comp-kits td:nth-child(n+3){white-space:nowrap}
 @media (max-width:700px){.kit-cab{grid-template-columns:1fr}.kit-acoes{flex-wrap:wrap}}
 .cot-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cot-valor{font-size:24px;font-weight:700}

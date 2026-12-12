@@ -9,7 +9,51 @@ import { Selo, moeda } from "./ui";
 const dataHora = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "não informado");
 const vazia = (fornecedor: string): CotacaoKit => ({ fornecedor, valor: null, origem: "não informado" });
 
-export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; res: ResultadoProposta; codigo?: string }) {
+type SetE = (f: (e: EstadoProposta) => void) => void;
+
+/** Kits dos dois fornecedores e a seleção que leva o valor ao Valor do Kit e os itens à proposta. */
+function useKits(e: EstadoProposta, set: SetE, kwp: number, codigo?: string) {
+  const st = useEstado();
+  const cat = useCatalogo();
+  useEffect(() => {
+    if (st.verCustos) iniciarCatalogo();
+  }, [st.verCustos]);
+  const catalogo = useMemo(() => catalogoVigente(cat.lotes), [cat.lotes]);
+  const lista = opcoesDeKit(FORNECEDORES, catalogo, Object.values(cat.opcoes), kwp);
+  const escolhida = e.cotacoesKit?.find((c) => c.escolhida);
+  const selecionar = (k: CandidatoKit) => {
+    if (k.valor === null) return;
+    const agora = new Date().toISOString();
+    set((x) => {
+      const l = FORNECEDORES.map((ff) => x.cotacoesKit?.find((c) => c.fornecedor === ff) ?? vazia(ff));
+      x.cotacoesKit = l.map((c) =>
+        c.fornecedor === k.fornecedor
+          ? { ...c, valor: k.valor, origem: k.origem, referencia: k.chave, consultadoEm: k.consultadoEm, precoConfirmado: k.precoConfirmado, itens: k.itens, escolhida: true, escolhidaEm: agora }
+          : { ...c, escolhida: false, escolhidaEm: undefined },
+      );
+      if (x.custosKit) x.custosKit = { ...x.custosKit, valorKit: { valor: k.valor!, base: "total" } };
+    });
+    auditar(`Kit selecionado${codigo ? ` na proposta ${codigo}` : ""}: ${k.fornecedor}`, `${k.nome}, ${moeda(k.valor)} (${k.origem})`).catch(() => {});
+  };
+  return { lista, escolhida, selecionar, carregando: cat.status !== "ok" };
+}
+
+/** Aba Equipamentos: kits dos fornecedores com conteúdo e comparativo de preço de custo. */
+export function KitsFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string }) {
+  const { lista, escolhida, selecionar } = useKits(e, set, res.kwp, codigo);
+  return (
+    <div className="cot-kit">
+      <h3>Kits dos fornecedores (Aldo Solar × Belenus)</h3>
+      <p className="sub">
+        Compare o preço de custo dos kits, veja o conteúdo de cada um e selecione. O kit selecionado vai para o Valor do Kit (aba Custos e preço) e os itens dele para a proposta.
+        {res.kwp > 0 && ` Os kits de potência mais próxima de ${res.kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp aparecem primeiro.`}
+      </p>
+      <ListaKits lista={lista} escolhida={escolhida?.referencia} onSelecionar={selecionar} comparar />
+    </div>
+  );
+}
+
+export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string }) {
   const kwp = res.kwp;
   const st = useEstado();
   const cat = useCatalogo();
@@ -42,21 +86,7 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
     });
     auditar(`Kit escolhido${codigo ? ` na proposta ${codigo}` : ""}: ${c.fornecedor}`, `${moeda(c.valor)} (${c.origem})`).catch(() => {});
   };
-  const selecionar = (k: CandidatoKit) => {
-    if (k.valor === null) return;
-    const agora = new Date().toISOString();
-    set((x) => {
-      const lista = FORNECEDORES.map((ff) => x.cotacoesKit?.find((c) => c.fornecedor === ff) ?? vazia(ff));
-      x.cotacoesKit = lista.map((c) =>
-        c.fornecedor === k.fornecedor
-          ? { ...c, valor: k.valor, origem: k.origem, referencia: k.chave, consultadoEm: k.consultadoEm, precoConfirmado: k.precoConfirmado, itens: k.itens, escolhida: true, escolhidaEm: agora }
-          : { ...c, escolhida: false, escolhidaEm: undefined },
-      );
-      if (x.custosKit) x.custosKit = { ...x.custosKit, valorKit: { valor: k.valor!, base: "total" } };
-    });
-    auditar(`Kit selecionado${codigo ? ` na proposta ${codigo}` : ""}: ${k.fornecedor}`, `${k.nome}, ${moeda(k.valor)} (${k.origem})`).catch(() => {});
-  };
-  const lista = opcoesDeKit(FORNECEDORES, catalogo, opcoes, kwp);
+  const { lista, selecionar } = useKits(e, set, kwp, codigo);
   const desatualizada = escolhida && valorKit && (valorKit.base !== "total" || Math.abs(valorKit.valor - (escolhida.valor ?? 0)) > 0.005);
 
   return (
@@ -124,7 +154,7 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
   );
 }
 
-function ListaKits({ lista, escolhida, onSelecionar }: { lista: CandidatoKit[]; escolhida?: string; onSelecionar: (k: CandidatoKit) => void }) {
+function ListaKits({ lista, escolhida, onSelecionar, comparar }: { lista: CandidatoKit[]; escolhida?: string; onSelecionar: (k: CandidatoKit) => void; comparar?: boolean }) {
   const [aberto, setAberto] = useState<string | null>(null);
   if (!lista.length)
     return (
@@ -135,7 +165,39 @@ function ListaKits({ lista, escolhida, onSelecionar }: { lista: CandidatoKit[]; 
     );
   const precos = lista.filter((k) => k.valor !== null && k.valor > 0 && !k.foraDaFaixa).map((k) => k.valor!);
   const menor = precos.length > 1 ? Math.min(...precos) : null;
+  const base = precos.length ? Math.min(...precos) : null;
+  const fmt = (v: number, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const comKwp = lista.filter((k) => k.valor && k.kwp);
   return (
+    <>
+    {comparar && comKwp.length > 1 && (
+      <div className="scroll">
+        <table className="tab comp-kits">
+          <thead>
+            <tr>
+              <th>Fornecedor</th>
+              <th>Kit</th>
+              <th>kWp</th>
+              <th>Preço de custo</th>
+              <th>R$/Wp</th>
+              <th>Diferença p/ o menor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lista.filter((k) => k.valor !== null).map((k) => (
+              <tr key={k.chave} className={escolhida === k.chave ? "sel" : ""}>
+                <td>{k.fornecedor}</td>
+                <td>{k.nome}{k.foraDaFaixa ? ` (${k.foraDaFaixa} do dimensionado)` : ""}</td>
+                <td>{k.kwp ? fmt(k.kwp) : "—"}</td>
+                <td>{moeda(k.valor)}</td>
+                <td>{k.kwp ? `R$ ${fmt(k.valor! / (k.kwp * 1000))}` : "—"}</td>
+                <td>{base === null || k.foraDaFaixa ? "—" : k.valor === base ? <b>menor preço</b> : `+${moeda(k.valor! - base)} (+${fmt(((k.valor! - base) / base) * 100, 1)} %)`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
     <ul className="kits">
       {lista.map((k) => {
         const sel = escolhida === k.chave;
@@ -180,6 +242,7 @@ function ListaKits({ lista, escolhida, onSelecionar }: { lista: CandidatoKit[]; 
         );
       })}
     </ul>
+    </>
   );
 }
 

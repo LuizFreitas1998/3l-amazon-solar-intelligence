@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { CotacaoKitFornecedores } from "./cotacao-kit";
+import { CotacaoKitFornecedores, KitsFornecedores } from "./cotacao-kit";
 import { calcularProposta, nomeTipoSistema, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
@@ -145,7 +145,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
             ))}
           </nav>
           {aba === "dados" && <AbaDados e={e} set={set} p={rasc} setP={setP} />}
-          {aba === "equip" && <AbaEquip e={e} set={set} verCustos={st.verCustos} />}
+          {aba === "equip" && <AbaEquip e={e} set={set} verCustos={st.verCustos} res={res} codigo={rasc.codigo} />}
           {aba === "cargas" && <AbaCargas e={e} set={set} />}
           {aba === "custos" && st.verCustos && <AbaCustos e={e} set={set} res={res} codigo={rasc?.codigo} />}
           {aba === "resultado" && <AbaResultado e={e} res={res} verCustos={st.verCustos} />}
@@ -552,11 +552,13 @@ const PAPEIS: { chave: "modulo" | "inversor" | "bateria"; nome: string }[] = [
   { chave: "bateria", nome: "Bateria" },
 ];
 
-function AbaEquip({ e, set, verCustos }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; verCustos: boolean }) {
+function AbaEquip({ e, set, verCustos, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; verCustos: boolean; res: ResultadoProposta; codigo?: string }) {
   const papeis = e.tipo === "on_grid" ? PAPEIS.slice(0, 2) : PAPEIS;
   return (
     <div className="aba">
-      <p className="intro">Escolha do banco de equipamentos ou digite os dados manualmente.</p>
+      {verCustos && <KitsFornecedores e={e} set={set} res={res} codigo={codigo} />}
+      <h3>Equipamentos do dimensionamento</h3>
+      <p className="intro">Escolha do banco de equipamentos ou digite os dados manualmente. Use o módulo e o inversor do kit escolhido para o cálculo da quantidade e da geração.</p>
       {papeis.map((p) => (
         <SelEquip
           key={p.chave}
