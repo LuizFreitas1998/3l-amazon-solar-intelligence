@@ -161,6 +161,7 @@ describe("kit como base do sistema", async () => {
     e.irradiacao.hsp = Array(12).fill(4.5);
     e.consumoMensal = Array(12).fill(600);
     e.onGrid.tarifaKwh = 1;
+    e.onGrid.fioBKwh = 0.25;
     e.equipamentos.modulo = { descricao: "Módulo 600 W", custo: 0, potenciaWp: 600 };
     e.equipamentos.inversor = { descricao: "Inversor 5 kW", custo: 0, potenciaKw: 5 };
     e.kitSistema = { chave: "item:1", fornecedor: "Belenus", nome: "Kit 4,8", modulos: 8, inversores: 1 };

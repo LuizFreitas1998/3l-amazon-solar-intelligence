@@ -949,6 +949,56 @@ function AbaCustos({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: Es
           Recarregar política e premissas das Configurações
         </button>
       </details>
+      <ResumoCustoPreco res={res} />
+    </div>
+  );
+}
+
+/** Do custo ao preço: mostra cada passo usado no preço final, no valor por kWp, na TIR e no payback. */
+function ResumoCustoPreco({ res }: { res: ResultadoProposta }) {
+  const p = res.precificacao;
+  const v = res.viabilidade;
+  if (!p)
+    return (
+      <div className="cartao resumo-preco">
+        <h3>Do custo ao preço</h3>
+        <Aviso tipo="alerta">Preço ainda não calculado: {res.erros[0] ?? "complete os dados da proposta."}</Aviso>
+      </div>
+    );
+  const linhas: [string, string, string?][] = [
+    ["Custo direto", moeda(p.custoDireto), p.contingencia > 0 ? `inclui contingência de ${moeda(p.contingencia)}` : undefined],
+    ["Custo indireto", moeda(p.custoIndireto)],
+    ["Custo total", moeda(p.custoTotal), p.custoPorKwp ? `${moeda(p.custoPorKwp)}/kWp` : undefined],
+    ["Tributos e comissões sobre o preço", pct(p.aliquotaEfetivaReceita), p.aliquotaLucro > 0 ? `+ ${pct(p.aliquotaLucro)} sobre o lucro` : undefined],
+    ["Preço mínimo (margem mínima)", moeda(p.precoMinimo)],
+    ["Preço recomendado (margem desejada)", moeda(p.precoRecomendado)],
+    ["Preço final", moeda(p.precoFinal), p.descontoSobreRecomendado > 0.00001 ? `desconto de ${pct(p.descontoSobreRecomendado)} sobre o recomendado` : undefined],
+    ["Valor por kWp", p.precoPorKwp ? moeda(p.precoPorKwp) : "—", "preço final ÷ potência"],
+    ["Margem líquida", pct(p.dre.margemLiquida), `lucro líquido ${moeda(p.dre.lucroLiquido)}`],
+    ["Investimento do cliente (TIR e payback)", moeda(p.precoFinal), "o preço final é o desembolso no ano 0"],
+    ["TIR", pct(v?.tir), v ? `VPL ${moeda(v.vpl)}` : "informe tarifa e consumo"],
+    ["Payback", v ? anos(v.paybackSimples) : "—", v ? `descontado: ${anos(v.paybackDescontado)}` : undefined],
+  ];
+  return (
+    <div className="cartao resumo-preco">
+      <h3>Do custo ao preço</h3>
+      <p className="sub">Preço = custo total ÷ (1 − tributos e comissões − margem). TIR e payback usam o preço final como investimento e a economia na conta de energia como retorno.</p>
+      <table className="tab">
+        <tbody>
+          {linhas.map(([r, val, obs]) => (
+            <tr key={r}>
+              <th scope="row">{r}</th>
+              <td className="num-d">{val}</td>
+              <td className="sub">{obs ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {p.alertas.map((a) => (
+        <Aviso key={a} tipo="alerta">
+          {a}
+        </Aviso>
+      ))}
     </div>
   );
 }

@@ -191,6 +191,7 @@ describe("validação de entradas da proposta", async () => {
     e.equipamentos.modulo = { descricao: "Módulo teste", custo: 700, potenciaWp: 585, areaM2: 2.6 };
     e.equipamentos.inversor = { descricao: "Inversor teste", custo: 5000, potenciaKw: 5 };
     e.onGrid.tarifaKwh = 1.1;
+    e.onGrid.fioBKwh = 0.25;
     e.parametrosCustos = { ...e.parametrosCustos, estruturaPorModulo: 120, maoDeObraPorKwp: 450, engenhariaFixa: 900 };
     return e;
   };
@@ -257,6 +258,7 @@ describe("modelo de custos por kit", async () => {
     e.consumoMensal = Array(12).fill(500);
     e.irradiacao.hsp = Array(12).fill(4.5);
     e.onGrid.tarifaKwh = 1;
+    e.onGrid.fioBKwh = 0.25;
     e.equipamentos = { modulo: { descricao: "M", custo: 0, potenciaWp: 600, areaM2: 2.7 }, inversor: { descricao: "I", custo: 0, potenciaKw: 5 } };
     e.custosKit = custosKitVazios();
     expect(calcularProposta(e).erros.join(" ")).toMatch(/selecione o kit/);
@@ -271,10 +273,82 @@ describe("modelo de custos por kit", async () => {
     e.consumoMensal = Array(12).fill(500);
     e.irradiacao.hsp = Array(12).fill(4.5);
     e.onGrid.tarifaKwh = 1;
+    e.onGrid.fioBKwh = 0.25;
     e.equipamentos = { modulo: { descricao: "M", custo: 700, potenciaWp: 600, areaM2: 2.7 }, inversor: { descricao: "I", custo: 4000, potenciaKw: 5 } };
     e.custosKit = { ...custosKitVazios(), desenvolvimentoProjeto: { valor: 1000, base: "total" }, instalacao: { valor: 300, base: "kwp" } };
     const r = calcularProposta(e);
     expect(r.precificacao).toBeUndefined();
     expect(r.erros.join(" ")).toMatch(/selecione o kit sugerido de menor preço/);
+  });
+});
+
+describe("custo e preço: TIR, payback e valor por kWp com kit", async () => {
+  const { estadoInicial, calcularProposta } = await import("../src/lib/proposta");
+  const { custosKitVazios } = await import("../src/lib/engine/bom");
+  const comKit = () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.consumoMensal = Array(12).fill(700);
+    e.irradiacao.hsp = [4.2, 4.3, 4.4, 4.3, 4.5, 4.7, 4.9, 5.3, 5.4, 5.2, 4.9, 4.5];
+    e.onGrid.tarifaKwh = 1.05;
+    e.onGrid.fioBKwh = 0.3;
+    e.equipamentos = { modulo: { descricao: "Módulo 650 W", custo: 0, potenciaWp: 650 }, inversor: { descricao: "Inversor 6 kW", custo: 0, potenciaKw: 6 } };
+    e.kitSistema = { chave: "k", fornecedor: "Teste", nome: "Kit 6,5 kWp", modulos: 10, inversores: 1 };
+    e.custosKit = { ...custosKitVazios(), valorKit: { valor: 19800, base: "total" }, desenvolvimentoProjeto: { valor: 300, base: "kwp" }, instalacao: { valor: 300, base: "kwp" }, mobilizacao: { valor: 1250, base: "total" } };
+    e.parametrosCustos = { ...e.parametrosCustos, fretePctKit: 0.03, seguroPctKit: 0, garantiaPctKit: 0, administrativoPctDireto: 0 };
+    e.comercial = { ...e.comercial, contingencia: 0, parcelaServicos: 0.2, margemDesejada: 0.25, margemMinima: 0.2, comissoesFixas: 0, percentuais: [{ nome: "PIS/COFINS", tipo: "tributo", aliquota: 0.0365, base: "receita" }, { nome: "ISS", tipo: "tributo", aliquota: 0.05, base: "servicos" }, { nome: "Comissão", tipo: "comissao", aliquota: 0.05, base: "receita" }], precoNegociado: null };
+    return e;
+  };
+  it("preço = custo ÷ (1 − R − m), valor por kWp = preço ÷ kWp", () => {
+    const r = calcularProposta(comKit());
+    expect(r.erros).toEqual([]);
+    const p = r.precificacao!;
+    const custo = 19800 + 300 * 6.5 + 300 * 6.5 + 1250 + 19800 * 0.03;
+    expect(p.custoTotal).toBeCloseTo(custo, 2);
+    const R = 0.0365 + 0.05 * 0.2 + 0.05;
+    expect(p.precoFinal).toBeCloseTo(custo / (1 - R - 0.25), 2);
+    expect(p.precoPorKwp).toBeCloseTo(p.precoFinal / 6.5, 2);
+    expect(p.dre.margemLiquida).toBeCloseTo(0.25, 6);
+  });
+  it("TIR zera o VPL do fluxo, payback interpolado e troca do inversor pelo % do CAPEX quando o kit não dá o custo do inversor", () => {
+    const e = comKit();
+    const r = calcularProposta(e);
+    const v = r.viabilidade!;
+    const capex = r.precificacao!.precoFinal;
+    const fluxos = [-capex, ...v.fluxos.map((l) => l.fluxo)];
+    const vpl = (t: number) => fluxos.reduce((a, f, k) => a + f / (1 + t) ** k, 0);
+    expect(Math.abs(vpl(v.tir!))).toBeLessThan(0.01);
+    let acc = -capex;
+    let pb = 0;
+    for (let k = 1; k < fluxos.length; k++) {
+      if (acc + fluxos[k] >= 0) {
+        pb = k - 1 + -acc / fluxos[k];
+        break;
+      }
+      acc += fluxos[k];
+    }
+    expect(v.paybackSimples).toBeCloseTo(pb, 6);
+    const troca = v.fluxos.find((l) => l.ano === e.premissas.substituicaoInversorAno)!;
+    expect(troca.substituicoes).toBeCloseTo(capex * e.premissas.substituicaoInversorPctCapex * (1 + e.premissas.inflacao) ** (e.premissas.substituicaoInversorAno - 1), 2);
+  });
+  it("sem Fio B (GD2) ou sem tarifa a proposta fica com pendência", () => {
+    const e = comKit();
+    e.onGrid.fioBKwh = 0;
+    expect(calcularProposta(e).erros.join(" ")).toMatch(/Fio B/);
+    e.onGrid.tarifaKwh = 0;
+    expect(calcularProposta(e).erros.join(" ")).toMatch(/tarifa/);
+  });
+  it("Fio B reduz a economia e piora TIR e payback", () => {
+    const com = calcularProposta(comKit()).viabilidade!;
+    const e = comKit();
+    e.onGrid.fioBKwh = 0.6;
+    const mais = calcularProposta(e).viabilidade!;
+    expect(mais.economiaAno1).toBeLessThan(com.economiaAno1);
+    expect(mais.tir!).toBeLessThan(com.tir!);
+    expect(mais.paybackSimples!).toBeGreaterThan(com.paybackSimples!);
+  });
+  it("ISS com parcela de serviços em 0 % gera alerta", () => {
+    const e = comKit();
+    e.comercial.parcelaServicos = 0;
+    expect(calcularProposta(e).precificacao!.alertas.join(" ")).toMatch(/ISS/);
   });
 });

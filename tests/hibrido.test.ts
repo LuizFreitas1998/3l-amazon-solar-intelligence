@@ -39,6 +39,7 @@ describe("Híbrido: backup com baterias", () => {
     e.equipamentos.modulo = { descricao: "Módulo teste", custo: 700, potenciaWp: 585, areaM2: 2.6 };
     e.equipamentos.inversor = { descricao: "Inversor híbrido teste", custo: 9000, potenciaKw: 5 };
     e.onGrid.tarifaKwh = 1.1;
+    e.onGrid.fioBKwh = 0.25;
     e.parametrosCustos = { ...e.parametrosCustos, estruturaPorModulo: 120, maoDeObraPorKwp: 450, engenhariaFixa: 900 };
     expect(calcularProposta(e).erros.join(" ")).toMatch(/bateria/);
     e.equipamentos.bateria = { descricao: "Bateria teste", custo: 6000, capacidadeKwh: 5, tensaoV: 48 };

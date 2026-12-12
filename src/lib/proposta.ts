@@ -2,7 +2,7 @@
  * Estado de uma proposta e cálculo completo (dimensionamento → BOM → precificação → viabilidade).
  * Puro e determinístico: roda no navegador (pré-visualização) e no servidor (valor oficial gravado).
  */
-import { dimensionarOnGrid, performanceRatio, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
+import { dimensionarOnGrid, percentualFioB, performanceRatio, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
 import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
 import { dimensionarBackup, type BackupResult } from "./engine/hibrido";
 import { gerarItensOnGrid, gerarItensKit, parametrosCustosVazios, custosInstalacaoDefinidos, custosKitDefinidos, type ParametrosCustos, type CustosKit } from "./engine/bom";
@@ -386,6 +386,17 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
 
   const p = e.premissas;
   const capex = out.precificacao.precoFinal;
+  // Conferências que afetam a TIR e o payback (não impedem o preço, mas aparecem como pendência).
+  const parcelaServ = e.comercial.parcelaServicos;
+  if (parcelaServ <= 0 && e.comercial.percentuais.some((x) => x.base === "servicos" && x.aliquota > 0))
+    out.precificacao.alertas.push("ISS e demais tributos sobre serviços não incidem porque a parcela faturada como serviço está em 0 % (aba Custos e preço).");
+  if (e.tipo !== "on_grid" && nBat > 0 && !((e.equipamentos.bateria?.custo ?? 0) > 0))
+    erros.push("Informe o custo unitário da bateria (aba Equipamentos): a troca das baterias ao fim da vida útil entra no fluxo de caixa da TIR e do payback.");
+  if (e.tipo !== "off_grid") {
+    if (!(e.onGrid.tarifaKwh > 0)) erros.push("Informe a tarifa com tributos (aba Dados e consumo) para calcular economia, TIR e payback.");
+    else if (e.onGrid.enquadramento !== "GD1" && !(e.onGrid.fioBKwh > 0) && percentualFioB(e.onGrid.anoInicio, e.onGrid.enquadramento, p.fioBPos2028) > 0)
+      erros.push("Informe a TUSD Fio B (aba Dados e consumo): sem ela a economia, a TIR e o payback ficam superestimados (Lei 14.300).");
+  }
   const tecBat = TECNOLOGIAS_BATERIA[e.offGrid.tecnologia];
   // Híbrido: a bateria cicla só nas faltas de rede; a troca segue a vida útil típica (ciclos ÷ 365, limitada a 15 anos).
   const vidaBatHib = Math.min(15, Math.max(1, Math.round(tecBat.ciclos / 365)));
@@ -436,7 +447,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
         degradacaoAnual: p.degradacaoAnual,
         degradacaoAno1: p.degradacaoAno1,
         opexAnualPct: p.opexAnualPct,
-        substituicaoInversor: p.substituicaoInversorAno > 0 ? { ano: p.substituicaoInversorAno, custo: inv.custo * nInv } : undefined,
+        substituicaoInversor: p.substituicaoInversorAno > 0 ? { ano: p.substituicaoInversorAno, custo: inv.custo * nInv || capex * p.substituicaoInversorPctCapex } : undefined,
         substituicaoBateria: vidaBat < p.horizonteAnos ? { ano: vidaBat, custo: (e.equipamentos.bateria?.custo ?? 0) * nBat } : undefined,
         valorResidualPct: p.valorResidualPct,
         fatorEmissaoTco2Mwh: p.fatorEmissaoTco2Mwh,
