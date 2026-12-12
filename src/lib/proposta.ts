@@ -341,6 +341,12 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   const equipCusto: [string, EquipSel][] = [["módulo", mod], ["inversor", inv]];
   if (e.tipo !== "on_grid" && e.equipamentos.bateria) equipCusto.push(["bateria", e.equipamentos.bateria]);
   const kitInformado = !!e.custosKit && e.custosKit.valorKit.valor > 0;
+  // No modelo por kit, o custo dos equipamentos vem só do kit escolhido (o de menor preço sugerido pela plataforma),
+  // nunca do custo unitário de módulos e inversores.
+  if (e.custosKit && !kitInformado) {
+    erros.push("Custo do kit não definido: selecione o kit sugerido de menor preço na aba Equipamentos.");
+    return out;
+  }
   const semCusto = kitInformado ? [] : equipCusto.filter(([, q]) => !(q.custo > 0)).map(([n]) => n);
   if (semCusto.length) {
     erros.push(

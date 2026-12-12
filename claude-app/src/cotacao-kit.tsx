@@ -88,6 +88,18 @@ export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: Est
                 : "O conteúdo deste kit não informa a potência do módulo (W) e do inversor (kW). Inclua na coluna Composição do fornecedor (ex.: “10 x Módulo 550 W | 1 x Inversor 5 kW”) e importe de novo, ou selecione outro kit."}
             {necessario > 0 && ` Potência necessária pelo consumo: ${fmt(necessario)} kWp.`}
           </small>
+          {rec && rec.chave !== escolhida.referencia && (
+            <div className="kit-sugerido">
+              <span>
+                O kit sugerido de menor preço é <b>{rec.nome}</b> ({rec.fornecedor}, {moeda(rec.valor)}). O custo final usa o kit selecionado acima.
+              </span>
+              {podeEscrever && (
+                <button className="sec" onClick={() => selecionar(rec, true)}>
+                  Usar o kit sugerido
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <p className="sub">
@@ -99,8 +111,8 @@ export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: Est
         </p>
       )}
       <p className="sub">
-        A plataforma escolhe o kit de menor preço entre os que atendem à potência necessária (de −5 % a +15 %). Compare abaixo e troque se quiser: o kit define módulo, inversor e
-        quantidades, o Valor do Kit (aba Custos e preço) e os itens da proposta.
+        A plataforma escolhe o kit de menor preço entre os que atendem à potência necessária (de −5 % a +15 %). O custo final da proposta vem só do kit selecionado: ele define módulo,
+        inversor e quantidades, o Valor do Kit (aba Custos e preço) e os itens da proposta. Sem kit selecionado, a proposta fica com pendência.
       </p>
       <ListaKits lista={lista} escolhida={escolhida?.referencia} recomendado={rec?.chave} onSelecionar={(k) => selecionar(k)} comparar />
     </div>

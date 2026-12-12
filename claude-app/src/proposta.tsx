@@ -817,7 +817,7 @@ function AbaCustos({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: Es
         <>
           <CotacaoKitFornecedores e={e} set={set} res={res} codigo={codigo} />
           <CamposKit kit={e.custosKit} kwp={res.kwp} onChange={(k) => set((x) => (x.custosKit = k))} />
-          {!(e.custosKit.valorKit.valor > 0) && <p className="sub">Sem valor do kit, o cálculo usa o custo unitário dos equipamentos (aba Equipamentos).</p>}
+          {!(e.custosKit.valorKit.valor > 0) && <p className="sub">Sem kit selecionado, a proposta fica com pendência: o custo vem do kit de menor preço escolhido na aba Equipamentos.</p>}
           <h4>Indiretos</h4>
           <CamposIndiretos p={e.parametrosCustos} onChange={(p) => set((x) => (x.parametrosCustos = p))} />
           <button className="sec" disabled={!st.custos} onClick={() => set((x) => { x.parametrosCustos = { ...parametrosCustosVazios(), ...st.custos!.valores }; x.custosKit = st.custos!.kit ? structuredClone(st.custos!.kit) : custosKitVazios(); })}>

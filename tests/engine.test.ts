@@ -259,10 +259,22 @@ describe("modelo de custos por kit", async () => {
     e.onGrid.tarifaKwh = 1;
     e.equipamentos = { modulo: { descricao: "M", custo: 0, potenciaWp: 600, areaM2: 2.7 }, inversor: { descricao: "I", custo: 0, potenciaKw: 5 } };
     e.custosKit = custosKitVazios();
-    expect(calcularProposta(e).erros.join(" ")).toMatch(/valor do kit/);
+    expect(calcularProposta(e).erros.join(" ")).toMatch(/selecione o kit/);
     e.custosKit.valorKit = { valor: 2500, base: "kwp" };
     const r = calcularProposta(e);
     expect(r.erros).toEqual([]);
     expect(r.precificacao!.custoDireto).toBeGreaterThan(2500 * r.kwp - 0.01);
+  });
+
+  it("sem kit selecionado não usa o custo unitário de módulos e inversores", () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.consumoMensal = Array(12).fill(500);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    e.onGrid.tarifaKwh = 1;
+    e.equipamentos = { modulo: { descricao: "M", custo: 700, potenciaWp: 600, areaM2: 2.7 }, inversor: { descricao: "I", custo: 4000, potenciaKw: 5 } };
+    e.custosKit = { ...custosKitVazios(), desenvolvimentoProjeto: { valor: 1000, base: "total" }, instalacao: { valor: 300, base: "kwp" } };
+    const r = calcularProposta(e);
+    expect(r.precificacao).toBeUndefined();
+    expect(r.erros.join(" ")).toMatch(/selecione o kit sugerido de menor preço/);
   });
 });
