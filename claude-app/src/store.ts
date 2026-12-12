@@ -97,6 +97,14 @@ export interface ConfigEmpresa {
   cidade: string;
 }
 
+/** Rotina diária de atualização dos catálogos de fornecedores. */
+export interface ConfigRotinaCatalogo {
+  ativa: boolean;
+  horario: string; // "07:00", hora local de quem usa
+  fornecedores: string[];
+  atualizadoEm?: string;
+}
+
 export interface Estado {
   status: "carregando" | "ok" | "lento" | "local" | "erro";
   clientes: Record<string, Cliente>;
@@ -106,6 +114,7 @@ export interface Estado {
   comercial?: ConfigComercial;
   premissas?: PremissasFinanceiras;
   empresa?: ConfigEmpresa;
+  rotinaCatalogo?: ConfigRotinaCatalogo;
   podeEscrever: boolean;
   verCustos: boolean;
   aviso?: string;
@@ -228,13 +237,14 @@ export async function iniciar() {
     }, erro);
   }
   db.collection("config").onSnapshot((snap: any) => {
-    const p: Partial<Estado> = { custos: undefined, comercial: undefined, premissas: undefined, empresa: undefined };
+    const p: Partial<Estado> = { custos: undefined, comercial: undefined, premissas: undefined, empresa: undefined, rotinaCatalogo: undefined };
     for (const d of snap.docs) {
       const v = structuredClone(d.data());
       if (d.id === "custos") p.custos = v;
       if (d.id === "comercial") p.comercial = v;
       if (d.id === "premissas") p.premissas = v;
       if (d.id === "empresa") p.empresa = v;
+      if (d.id === "rotinaCatalogo") p.rotinaCatalogo = v;
     }
     mudar(p);
     marcar("config", snap.metadata.fromCache);
@@ -291,7 +301,7 @@ export async function excluir(col: Colecao, id: string) {
   }
 }
 
-export async function salvarConfig(chave: "custos" | "comercial" | "premissas" | "empresa", valor: object) {
+export async function salvarConfig(chave: "custos" | "comercial" | "premissas" | "empresa" | "rotinaCatalogo", valor: object) {
   if (!db) {
     mudar({ [chave]: valor } as Partial<Estado>);
     return;

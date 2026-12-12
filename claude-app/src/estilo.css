@@ -175,3 +175,6 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .fontes{list-style:none;padding:0;margin:4px 0;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px}
 .forn{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;padding:1px 7px;border-radius:999px;background:light-dark(#e7efe9,#1d3328);color:light-dark(#13291F,#bfe3c9);vertical-align:1px}
 @media(max-width:600px){.stack td.acoes-l{white-space:normal;padding-inline-start:0}.stack td.acoes-l::before{display:none}}
+.rotina-lista{list-style:none;padding:0;margin:6px 0}
+.rotina-lista li{padding:6px 0;border-bottom:1px dashed var(--linha);font-size:14px}
+.rotina .nota{font-size:13px}

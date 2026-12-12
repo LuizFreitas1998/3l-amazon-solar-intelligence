@@ -8,7 +8,7 @@ import { calcularProposta } from "@/lib/proposta";
 import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
-import { PaginaCatalogo } from "./catalogo";
+import { PaginaCatalogo, AvisoRotina } from "./catalogo";
 import { dadosExemplo } from "./exemplos";
 import { carregarMunicipios } from "./municipios";
 import { grupos as gruposRef, refPorId, REFERENCIA, type ItemRef } from "./referencia";
@@ -103,6 +103,7 @@ function Painel() {
   const vazio = st.status !== "carregando" && !props.length && !Object.keys(st.clientes).length;
   return (
     <section className="pagina">
+      <AvisoRotina />
       <div className="faixa">
         <div className="faixa-txt">
           <h1>{props.length ? `${num(kwp, 1)} kWp em propostas ativas` : "Bem-vindo à plataforma solar"}</h1>

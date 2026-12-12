@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "catalogo:atualizar": "tsx --conditions=react-server scripts/atualizar-catalogos.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

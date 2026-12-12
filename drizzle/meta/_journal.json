@@ -15,6 +15,13 @@
       "when": 1797019271881,
       "tag": "0001_arquivos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797050265735,
+      "tag": "0002_catalogo_fornecedores",
+      "breakpoints": true
     }
   ]
 }

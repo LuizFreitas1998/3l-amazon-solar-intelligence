@@ -30,6 +30,33 @@ services:
       - key: BELENUS_API_URL
         sync: false
 
+  # Rotina diária: atualiza os catálogos da Aldo Solar e da Belenus às 06:00 de Manaus (10:00 UTC).
+  # Sem API oficial configurada, registra "depende de API oficial" e não altera preços.
+  - type: cron
+    name: 3l-solar-catalogos-diario
+    runtime: docker
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    schedule: "0 10 * * *"
+    dockerCommand: npm run catalogo:atualizar
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: 3l-solar-db
+          property: connectionString
+      - key: ALDO_USERNAME
+        sync: false
+      - key: ALDO_PASSWORD
+        sync: false
+      - key: ALDO_API_URL
+        sync: false
+      - key: BELENUS_USERNAME
+        sync: false
+      - key: BELENUS_PASSWORD
+        sync: false
+      - key: BELENUS_API_URL
+        sync: false
+
 databases:
   - name: 3l-solar-db
     plan: 0.1c-256mb

@@ -174,3 +174,32 @@ export const arquivos = pgTable("arquivos", {
   dados: bytea("dados").notNull(),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Cada tentativa de atualização de catálogo de fornecedor (rotina diária ou manual). Sem segredos. */
+export const catalogoConsultas = pgTable("catalogo_consultas", {
+  id: serial("id").primaryKey(),
+  fornecedor: text("fornecedor").notNull(), // "Aldo Solar" | "Belenus"
+  origem: text("origem").notNull(), // rotina_diaria | manual
+  status: text("status").notNull(), // sucesso | falha | depende_de_api | nao_configurado
+  codigo: text("codigo"), // credencial_invalida | acao_humana | indisponivel | limite | formato_alterado
+  mensagem: text("mensagem"),
+  itens: integer("itens").notNull().default(0),
+  usuarioId: integer("usuario_id").references(() => usuarios.id),
+  iniciadoEm: timestamp("iniciado_em", { withTimezone: true }).notNull().defaultNow(),
+  concluidoEm: timestamp("concluido_em", { withTimezone: true }),
+});
+
+/** Catálogo vigente por fornecedor: um registro por SKU (ou descrição), com a data da consulta que o trouxe. */
+export const catalogoItens = pgTable(
+  "catalogo_itens",
+  {
+    id: serial("id").primaryKey(),
+    fornecedor: text("fornecedor").notNull(),
+    chave: text("chave").notNull(), // SKU ou descrição normalizada
+    dados: jsonb("dados").notNull(), // ItemCatalogo
+    preco: doublePrecision("preco"),
+    consultadoEm: timestamp("consultado_em", { withTimezone: true }).notNull(),
+    consultaId: integer("consulta_id").references(() => catalogoConsultas.id),
+  },
+  (t) => [uniqueIndex("catalogo_itens_forn_chave_idx").on(t.fornecedor, t.chave)],
+);

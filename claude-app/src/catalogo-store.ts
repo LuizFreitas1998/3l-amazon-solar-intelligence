@@ -154,3 +154,18 @@ export function catalogoVigente(lotes: Record<string, LoteCatalogo>): ItemCatalo
     }
   return [...m.values()];
 }
+
+/** Situação da rotina diária por fornecedor: em dia se houve consulta depois do último horário programado. */
+export function situacaoRotina(cfg: { ativa: boolean; horario: string; fornecedores: string[] } | undefined, lotes: Record<string, LoteCatalogo>, agoraMs: number) {
+  if (!cfg?.ativa) return [];
+  const [h, m] = (cfg.horario || "07:00").split(":").map(Number);
+  const marco = new Date(agoraMs);
+  marco.setHours(h || 0, m || 0, 0, 0);
+  if (marco.getTime() > agoraMs) marco.setDate(marco.getDate() - 1);
+  return cfg.fornecedores.map((f) => {
+    const ultima = Object.values(lotes)
+      .filter((l) => l.fornecedor === f)
+      .reduce<string | undefined>((a, l) => (!a || l.consultadoEm > a ? l.consultadoEm : a), undefined);
+    return { fornecedor: f, ultima, emDia: !!ultima && Date.parse(ultima) >= marco.getTime(), desde: marco.toISOString() };
+  });
+}

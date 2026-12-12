@@ -25,8 +25,8 @@ import {
   type ResultadoImportacao,
   type Sugestao,
 } from "@/lib/catalogo";
-import { useEstado, salvar, novoId, meuId, nomesUsuarios, lerContaIA, temIA, baixar, temDownloads } from "./store";
-import { useCatalogo, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
+import { useEstado, salvar, salvarConfig, novoId, meuId, nomesUsuarios, lerContaIA, temIA, baixar, temDownloads } from "./store";
+import { useCatalogo, situacaoRotina, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
 import { S, T, Kpi, Aviso, Selo, moeda, num, useToast, Confirmar } from "./ui";
 
 const DICA_FORNECEDOR: Record<string, string> = {
@@ -117,6 +117,7 @@ export function PaginaCatalogo() {
   }, [st.verCustos]);
   const itens = useMemo(() => catalogoVigente(cat.lotes), [cat.lotes]);
   const [painel, setPainel] = useState<"" | "consulta">("");
+  const [fornConsulta, setFornConsulta] = useState<string>(FORNECEDORES[0]);
   const [abertoEm] = useState(() => Date.now());
   const [opId, setOpId] = useState("");
   const [comparar, setComparar] = useState<string[]>([]);
@@ -191,7 +192,15 @@ export function PaginaCatalogo() {
             {x.f}: a consulta mais recente é de {dataHora(x.ultima)}, há mais de 7 dias. Preços e disponibilidade podem ter mudado: consulte novamente antes de fechar o orçamento.
           </Aviso>
         ))}
-      {(painel === "consulta" || (cat.status === "ok" && !itens.length)) && <Consulta podeEscrever={st.podeEscrever} onFechar={() => setPainel("")} onToast={toast} />}
+      <Rotina
+        abertoEm={abertoEm}
+        onAtualizar={(f) => {
+          setFornConsulta(f);
+          setPainel("consulta");
+        }}
+        toast={toast}
+      />
+      {(painel === "consulta" || (cat.status === "ok" && !itens.length)) && <Consulta key={fornConsulta} fornecedorInicial={fornConsulta} podeEscrever={st.podeEscrever} onFechar={() => setPainel("")} onToast={toast} />}
       <Busca itens={itens} comparar={comparar} setComparar={setComparar} onAdicionar={adicionar} podeEscrever={st.podeEscrever} nomeOpcao={op?.nome} />
       {comparar.length >= 2 && <Comparacao itens={itens.filter((i) => comparar.includes(i.id))} onLimpar={() => setComparar([])} />}
       <Orcamento op={op} opcoes={opcoes} catalogo={itens} setOpId={setOpId} novaOpcao={novaOpcao} mexer={mexer} podeEscrever={st.podeEscrever} toast={toast} />
@@ -199,6 +208,113 @@ export function PaginaCatalogo() {
       <Importacoes podeEscrever={st.podeEscrever} toast={toast} />
       <Auditoria />
     </section>
+  );
+}
+
+/* ---------------------------------------------------------- rotina diária */
+
+export const ROTINA_PADRAO = { ativa: true, horario: "07:00", fornecedores: [...FORNECEDORES] as string[] };
+
+function Rotina({ abertoEm, onAtualizar, toast }: { abertoEm: number; onAtualizar: (f: string) => void; toast: Toast }) {
+  const st = useEstado();
+  const cat = useCatalogo();
+  const cfg = st.rotinaCatalogo ?? ROTINA_PADRAO;
+  const [editar, setEditar] = useState(false);
+  const [rasc, setRasc] = useState(cfg);
+  const sit = situacaoRotina(cfg, cat.lotes, abertoEm);
+  async function gravar() {
+    try {
+      await salvarConfig("rotinaCatalogo", { ...rasc, atualizadoEm: agora() });
+      await auditar("Rotina diária de catálogos alterada", `${rasc.ativa ? "ativa" : "desativada"}, ${rasc.horario}, ${rasc.fornecedores.join(" e ")}`);
+      setEditar(false);
+      toast.ok("Rotina salva.");
+    } catch (e) {
+      toast.erro(e);
+    }
+  }
+  return (
+    <div className="cartao rotina">
+      <div className="cab-lista">
+        <h2>Rotina diária de atualização</h2>
+        {st.podeEscrever && !editar && (
+          <button className="link" onClick={() => (setRasc(cfg), setEditar(true))}>
+            Configurar
+          </button>
+        )}
+      </div>
+      {!cfg.ativa ? (
+        <p className="sub">Rotina desativada.</p>
+      ) : (
+        <>
+          <p className="sub">
+            Todo dia às {cfg.horario}: {cfg.fornecedores.join(" e ")}. Quando a atualização do dia está pendente, o Painel avisa.
+          </p>
+          <ul className="rotina-lista">
+            {sit.map((x) => (
+              <li key={x.fornecedor}>
+                <Selo cor={x.emDia ? "verde" : "amarelo"}>{x.emDia ? "em dia" : "pendente"}</Selo> <b>{x.fornecedor}</b>{" "}
+                <small className="sub">{x.ultima ? `última consulta ${dataHora(x.ultima)}` : "nunca consultado"}</small>
+                {!x.emDia && st.podeEscrever && (
+                  <button className="link" onClick={() => onAtualizar(x.fornecedor)}>
+                    Atualizar agora
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="sub nota">
+        Aqui no Claude a rotina organiza e cobra a atualização diária, mas quem traz os dados do portal é você: planilha, tabela ou print. Na versão para servidor, uma tarefa agendada consulta os dois
+        fornecedores sozinha todos os dias, assim que houver API oficial e credenciais configuradas.
+      </p>
+      {editar && (
+        <div className="g3">
+          <label className="check">
+            <input type="checkbox" checked={rasc.ativa} onChange={(e) => setRasc({ ...rasc, ativa: e.target.checked })} /> Rotina ativa
+          </label>
+          <label className="campo">
+            <span>Horário</span>
+            <input type="time" value={rasc.horario} onChange={(e) => setRasc({ ...rasc, horario: e.target.value || "07:00" })} />
+          </label>
+          <div className="campo">
+            <span>Fornecedores</span>
+            {FORNECEDORES.map((f) => (
+              <label key={f} className="check">
+                <input type="checkbox" checked={rasc.fornecedores.includes(f)} onChange={(e) => setRasc({ ...rasc, fornecedores: e.target.checked ? [...rasc.fornecedores, f] : rasc.fornecedores.filter((x) => x !== f) })} /> {f}
+              </label>
+            ))}
+          </div>
+          <div className="acoes">
+            <button className="sec" onClick={() => setEditar(false)}>
+              Cancelar
+            </button>
+            <button onClick={gravar} disabled={rasc.ativa && !rasc.fornecedores.length}>
+              Salvar rotina
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Aviso do Painel: atualização diária pendente (só para quem vê custos). */
+export function AvisoRotina() {
+  const st = useEstado();
+  const cat = useCatalogo();
+  const [agoraMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (st.verCustos) iniciarCatalogo();
+  }, [st.verCustos]);
+  if (!st.verCustos || cat.status !== "ok") return null;
+  const pend = situacaoRotina(st.rotinaCatalogo ?? ROTINA_PADRAO, cat.lotes, agoraMs).filter((x) => !x.emDia);
+  if (!pend.length) return null;
+  return (
+    <Aviso tipo="alerta">
+      Atualização diária do catálogo pendente: {pend.map((x) => `${x.fornecedor} (${x.ultima ? `última em ${dataHora(x.ultima)}` : "nunca consultado"})`).join("; ")}.{" "}
+      <a href="#catalogo">Atualizar agora</a>
+    </Aviso>
   );
 }
 
@@ -214,9 +330,9 @@ Responda JSON: {"itens":[{"sku":string|null,"marca":string|null,"modelo":string|
 "fases":number|null,"capacidade_kwh":number|null,"tensao":number|null,"secao_mm2":number|null,"conector":string|null,"tipo_telhado":string|null,"unidade":string|null}],
 "data_hora_tela":string|null}`;
 
-function Consulta({ podeEscrever, onFechar, onToast }: { podeEscrever: boolean; onFechar: () => void; onToast: Toast }) {
+function Consulta({ fornecedorInicial, podeEscrever, onFechar, onToast }: { fornecedorInicial: string; podeEscrever: boolean; onFechar: () => void; onToast: Toast }) {
   const [modo, setModo] = useState<"planilha" | "colar" | "print">("planilha");
-  const [fornecedor, setFornecedor] = useState<string>(FORNECEDORES[0]);
+  const [fornecedor, setFornecedor] = useState<string>(fornecedorInicial);
   const [texto, setTexto] = useState("");
   const [arquivo, setArquivo] = useState("");
   const [quando, setQuando] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16));
