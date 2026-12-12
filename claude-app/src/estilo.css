@@ -92,6 +92,7 @@ fieldset{border:1.5px solid var(--linha);border-radius:12px;padding:14px;margin:
 .resumo{position:sticky;top:16px;background:var(--card);border:1.5px solid var(--linha);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .resumo h2{font-size:17px;margin:0}.resumo .kpi b{font-size:17px}
 .pend{background:light-dark(#fdf0e8,#2a1d14);border-radius:10px;padding:10px 12px;font-size:13.5px}.pend ul{margin:6px 0 0;padding-inline-start:18px}.pend li+li{margin-top:4px}
+.ger-mes{font-size:13px;margin:10px 0}.ger-mes ul{list-style:none;padding:0;margin:6px 0 4px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 10px}.ger-mes li{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}.ger-mes li span{color:var(--sub,#6b7a74)}
 .okline{color:var(--okc);font-weight:600;margin:0;font-size:14px}
 .abas{display:flex;gap:4px;overflow-x:auto;border-bottom:1.5px solid var(--linha);margin-bottom:16px}
 .abas button{background:none;color:var(--sub);border-radius:8px 8px 0 0;flex:none;padding:0 14px;border-bottom:3px solid transparent}

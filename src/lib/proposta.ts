@@ -2,7 +2,7 @@
  * Estado de uma proposta e cálculo completo (dimensionamento → BOM → precificação → viabilidade).
  * Puro e determinístico: roda no navegador (pré-visualização) e no servidor (valor oficial gravado).
  */
-import { dimensionarOnGrid, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
+import { dimensionarOnGrid, performanceRatio, DIAS_MES, PERDAS_PADRAO, DISPONIBILIDADE_KWH, type OnGridInput, type OnGridResult, type Perdas, type TipoLigacao, type Enquadramento } from "./engine/ongrid";
 import { dimensionarOffGrid, TECNOLOGIAS_BATERIA, type Carga, type OffGridResult, type TecnologiaBateria } from "./engine/offgrid";
 import { dimensionarBackup, type BackupResult } from "./engine/hibrido";
 import { gerarItensOnGrid, gerarItensKit, parametrosCustosVazios, custosInstalacaoDefinidos, custosKitDefinidos, type ParametrosCustos, type CustosKit } from "./engine/bom";
@@ -138,6 +138,8 @@ export interface ResultadoProposta {
   onGrid?: OnGridResult;
   offGrid?: OffGridResult;
   hibrido?: BackupResult;
+  /** true: potência e geração estimadas só pelo consumo e HSP, antes de escolher os equipamentos. */
+  estimativa?: boolean;
   kwp: number;
   geracaoMensal: number[];
   geracaoAnual: number;
@@ -211,7 +213,23 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
   for (const [n, q] of [["módulo", mod], ["inversor", inv], ["bateria", e.equipamentos.bateria]] as const)
     if (q?.manual && !q.descricao.trim()) erros.push(`Informe a descrição (fabricante e modelo) do ${n === "bateria" ? "banco de baterias" : n}.`);
   if (e.irradiacao.hsp.some((h) => !(h > 0))) erros.push("Informe os 12 valores de HSP (irradiação).");
-  if (erros.length) return out;
+  if (erros.length) {
+    // Estimativa antecipada (On Grid/Híbrido): potência e geração só pelo consumo e pela irradiação.
+    if (e.tipo !== "off_grid" && e.irradiacao.hsp.every((h) => h > 0) && e.consumoMensal.some((c) => c > 0)) {
+      const D = DISPONIBILIDADE_KWH[e.onGrid.tipoLigacao];
+      const base = e.onGrid.descontarDisponibilidade ? e.consumoMensal.reduce((a, c) => a + Math.max(c - D, 0), 0) : e.consumoMensal.reduce((a, c) => a + c, 0);
+      const pr = performanceRatio(e.onGrid.perdas);
+      const fator = e.irradiacao.hsp.reduce((a, h, m) => a + h * DIAS_MES[m], 0) * pr;
+      const kwp = fator > 0 ? (base * e.onGrid.percentualCompensacao) / fator : 0;
+      if (kwp > 0) {
+        out.estimativa = true;
+        out.kwp = kwp;
+        out.geracaoMensal = e.irradiacao.hsp.map((h, m) => kwp * h * DIAS_MES[m] * pr);
+        out.geracaoAnual = out.geracaoMensal.reduce((a, b) => a + b, 0);
+      }
+    }
+    return out;
+  }
 
   let nMod = 0;
   let nInv = 0;

@@ -55,3 +55,26 @@ describe("Híbrido: backup com baterias", () => {
     expect(itensDoDimensionamento(e, r).some((i) => i.descricao.startsWith("Bateria"))).toBe(true);
   });
 });
+
+describe("estimativa antes dos equipamentos", () => {
+  it("consumo e HSP bastam para potência e geração; com equipamentos o número fica próximo", () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    e.consumoMensal = Array(12).fill(600);
+    const r = calcularProposta(e);
+    expect(r.estimativa).toBe(true);
+    expect(r.erros.length).toBeGreaterThan(0);
+    expect(r.kwp).toBeGreaterThan(4);
+    expect(r.geracaoMensal.every((g) => g > 0)).toBe(true);
+    e.equipamentos.modulo = { descricao: "M", custo: 0, potenciaWp: 585, areaM2: 2.6 };
+    e.equipamentos.inversor = { descricao: "I", custo: 0, potenciaKw: 5 };
+    const r2 = calcularProposta(e);
+    expect(r2.estimativa).toBeUndefined();
+    expect(r2.onGrid!.kwpNecessario).toBeCloseTo(r.kwp, 6);
+  });
+  it("sem consumo não estima", () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    expect(calcularProposta(e).kwp).toBe(0);
+  });
+});

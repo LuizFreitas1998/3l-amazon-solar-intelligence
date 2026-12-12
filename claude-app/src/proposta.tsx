@@ -165,14 +165,27 @@ function Resumo({ e, res, verCustos, irPara }: { e: EstadoProposta; res: Resulta
     <aside className="resumo">
       <h2>Resultado ao vivo</h2>
       <div className="kpis2">
-        <Kpi rotulo="Potência" valor={`${num(res.kwp)} kWp`} />
-        <Kpi rotulo="Geração anual" valor={`${int(res.geracaoAnual)} kWh`} />
+        <Kpi rotulo="Potência" valor={`${num(res.kwp)} kWp`} sub={res.estimativa ? "estimada pelo consumo" : undefined} />
+        <Kpi rotulo="Geração anual" valor={`${int(res.geracaoAnual)} kWh`} sub={res.geracaoAnual > 0 ? `média ${int(res.geracaoAnual / 12)} kWh/mês` : undefined} />
         <Kpi rotulo="Preço final" valor={moeda(p?.precoFinal)} destaque />
         <Kpi rotulo="Payback" valor={v ? anos(v.paybackSimples) : "—"} />
         <Kpi rotulo="TIR" valor={pct(v?.tir)} />
         <Kpi rotulo="Economia no 1º ano" valor={moeda(v?.economiaAno1)} />
         {verCustos && <Kpi rotulo="Margem líquida" valor={pct(p?.dre.margemLiquida)} sub={abaixo ? "Abaixo da mínima" : undefined} />}
       </div>
+      {res.geracaoAnual > 0 && (
+        <div className="ger-mes">
+          <b>Geração mensal (kWh){res.estimativa ? ", estimada" : ""}</b>
+          <ul>
+            {res.geracaoMensal.map((g, i) => (
+              <li key={i}>
+                <span>{MESES[i]}</span> {int(g)}
+              </li>
+            ))}
+          </ul>
+          {res.estimativa && <small className="sub">Calculada pelo consumo e pela irradiação. Os valores finais saem depois de escolher módulo e inversor.</small>}
+        </div>
+      )}
       {res.erros.length > 0 ? (
         <div className="pend">
           <b>{res.erros.length === 1 ? "1 pendência" : `${res.erros.length} pendências`}</b>
