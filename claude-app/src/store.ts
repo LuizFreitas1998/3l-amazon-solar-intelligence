@@ -117,8 +117,24 @@ export interface Estado {
   rotinaCatalogo?: ConfigRotinaCatalogo;
   podeEscrever: boolean;
   verCustos: boolean;
+  /** Papel do usuário que entrou com login e senha (limita o que o Claude já permite). */
+  papel?: PapelApp;
   aviso?: string;
 }
+
+export type PapelApp = "admin" | "comercial" | "consulta";
+/** Permissões dadas pelo compartilhamento do Claude, antes do papel do login. */
+const claudePerm = { verCustos: true, podeEscrever: true, admin: false };
+export const ehAdminClaude = () => claudePerm.admin;
+function aplicarPermissoes(papel = estado.papel) {
+  mudar({
+    papel,
+    verCustos: claudePerm.verCustos && papel === "admin",
+    podeEscrever: claudePerm.podeEscrever && (papel === "admin" || papel === "comercial"),
+  });
+}
+/** Chamado pelo login: aplica o papel por cima das permissões do Claude. */
+export const definirPapel = (papel: PapelApp | undefined) => aplicarPermissoes(papel);
 
 type Colecao = "clientes" | "equipamentos" | "propostas";
 
@@ -141,6 +157,9 @@ export const lerEstado = () => estado;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let db: any = null;
+let resolverDb: (d: any) => void = () => {};
+/** Resolve com o banco do Claude, ou null fora do Claude. */
+export const dbPronto: Promise<any> = new Promise((r) => (resolverDb = r));
 let sample: any = null;
 let downloads: any = null;
 
@@ -181,6 +200,7 @@ export async function iniciar() {
   const claude = (window as any).claude;
   if (!claude?.use) {
     mudar({ status: "local", aviso: "Página aberta fora do Claude: os dados ficam só nesta aba e se perdem ao fechar." });
+    resolverDb(null);
     return;
   }
   claude
@@ -203,7 +223,10 @@ export async function iniciar() {
       if (!u) return;
       usuario = u;
       const [dono, editor, escrever] = await Promise.all([u.isOwner(), u.canEdit(), u.can("data.write")]);
-      mudar({ verCustos: !!(dono || editor), podeEscrever: escrever !== false });
+      claudePerm.verCustos = !!(dono || editor);
+      claudePerm.admin = !!(dono || editor);
+      claudePerm.podeEscrever = escrever !== false;
+      aplicarPermissoes();
     })
     .catch(() => {});
 
@@ -211,6 +234,7 @@ export async function iniciar() {
     if (estado.status === "carregando") mudar({ status: "lento", aviso: "O armazenamento do Claude ainda não respondeu. Os dados podem estar desatualizados." });
   }, 10000);
   db = await claude.use("db");
+  resolverDb(db);
   if (!db) {
     clearTimeout(timer);
     mudar({ status: "local", aviso: "Armazenamento do Claude indisponível nesta visualização (entre na sua conta). As alterações não serão salvas." });
@@ -253,6 +277,7 @@ export async function iniciar() {
 
 function falha(e: any): never {
   if (e?.code === "invalid_argument") {
+    claudePerm.podeEscrever = false;
     mudar({ podeEscrever: false, aviso: "Seu acesso a esta plataforma é somente leitura. Peça ao responsável para compartilhar como Colaborador ou Editor." });
     throw new Error("Sem permissão para salvar.");
   }

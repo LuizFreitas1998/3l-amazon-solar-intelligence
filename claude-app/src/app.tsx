@@ -10,6 +10,7 @@ import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { PaginaCatalogo, AvisoRotina } from "./catalogo";
 import { dadosExemplo } from "./exemplos";
+import { PortaoAcesso, CartaoUsuario, GestaoUsuarios, iniciarAcesso } from "./acesso";
 import { carregarMunicipios } from "./municipios";
 import { grupos as gruposRef, refPorId, REFERENCIA, type ItemRef } from "./referencia";
 import { N, T, S, Kpi, Aviso, Selo, moeda, num, pct, anos, dataBR, useToast, Confirmar } from "./ui";
@@ -73,6 +74,7 @@ function App() {
             </a>
           ))}
         </nav>
+        <CartaoUsuario />
         <p className="rodape-lat">{st.status === "ok" ? "Dados salvos no Claude" : st.status === "local" ? "Modo local (não salva)" : st.status === "erro" ? "Erro ao ler dados" : "Conectando…"}</p>
       </aside>
       <main>
@@ -678,7 +680,7 @@ function Comissoes() {
     return (
       <section className="pagina">
         <h1>Comissões</h1>
-        <Aviso>Comissões são visíveis só para quem tem acesso a custos (dono ou editor da plataforma).</Aviso>
+        <Aviso>Comissões são visíveis só para quem tem acesso a custos (usuário Administrador que também é dono ou editor no Claude).</Aviso>
       </section>
     );
   const total = linhas.reduce((a, l) => a + l.valor, 0);
@@ -1010,17 +1012,24 @@ function Configuracoes() {
         </div>
       </div>
 
+      <GestaoUsuarios />
+
       <div className="cartao">
         <h2>Sobre esta versão</h2>
         <p className="sub">
-          Versão da plataforma que roda dentro do Claude. Os cálculos usam o mesmo motor determinístico da versão completa. Quem acessa e quem edita é definido no compartilhamento do Claude: dono e editores veem custos, margens e
-          comissões; colaboradores criam e editam propostas sem ver custos; leitores só consultam. A leitura de conta usa a IA do próprio Claude, sem chave de API. Hoje: {dataBR(new Date().toISOString())}.
+          Versão da plataforma que roda dentro do Claude. Os cálculos usam o mesmo motor determinístico da versão completa. Para entrar é preciso usuário e senha (cadastrados em Usuários e senhas). O papel de cada usuário (Administrador, Comercial ou Consulta) define o que ele faz, dentro do limite do compartilhamento do Claude: só dono e editores do Claude veem
+          custos, margens e comissões e cadastram usuários; colaboradores criam e editam propostas; leitores só consultam. A leitura de conta usa a IA do próprio Claude, sem chave de API. Hoje: {dataBR(new Date().toISOString())}.
         </p>
       </div>
     </section>
   );
 }
 
-createRoot(document.getElementById("raiz")!).render(<App />);
+createRoot(document.getElementById("raiz")!).render(
+  <PortaoAcesso>
+    <App />
+  </PortaoAcesso>,
+);
 iniciar();
+iniciarAcesso();
 carregarMunicipios();
