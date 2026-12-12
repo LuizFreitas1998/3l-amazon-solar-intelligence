@@ -141,7 +141,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
     linhasSist.push(["Baterias (backup)", `${r.hibrido.baterias.total} × ${e.equipamentos.bateria.descricao}  ·  ${num(r.hibrido.baterias.capacidadeTotalKwh, 1)} kWh`]);
     linhasSist.push(["Autonomia na falta de rede", `${num(r.hibrido.autonomiaRealH, 1)} h para ${int(r.hibrido.potenciaBackupW)} W de cargas essenciais`]);
   }
-  if (og) linhasSist.push(["Área de telhado estimada", `${num(og.areaNecessaria, 1)} m²`]);
+  if (og && og.areaNecessaria > 0) linhasSist.push(["Área de telhado estimada", `${num(og.areaNecessaria, 1)} m²`]);
   if (off && e.equipamentos.bateria) {
     linhasSist.push(["Baterias", `${off.baterias.total} × ${e.equipamentos.bateria.descricao}  ·  ${num(off.baterias.capacidadeTotalKwh, 1)} kWh`]);
     linhasSist.push(["Consumo atendido", `${num(off.consumoDiarioKwh)} kWh/dia  ·  autonomia ${num(e.offGrid.diasAutonomia, 1)} dia(s)`]);

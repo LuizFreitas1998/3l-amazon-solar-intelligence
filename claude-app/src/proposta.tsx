@@ -561,22 +561,41 @@ const PAPEIS: { chave: "modulo" | "inversor" | "bateria"; nome: string }[] = [
 ];
 
 function AbaEquip({ e, set, verCustos, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; verCustos: boolean; res: ResultadoProposta; codigo?: string }) {
+  const st = useEstado();
   const papeis = e.tipo === "on_grid" ? PAPEIS.slice(0, 2) : PAPEIS;
+  const peloKit = !!e.kitSistema;
+  const seletores = papeis.map((p) => (
+    <SelEquip
+      key={p.chave}
+      nome={p.chave === "inversor" && e.tipo === "hibrido" ? "Inversor híbrido" : p.nome}
+      tipo={p.chave === "inversor" ? (e.tipo === "on_grid" ? "inversor" : "inversor_offgrid") : p.chave}
+      valor={e.equipamentos[p.chave]}
+      verCustos={verCustos}
+      onChange={(v) =>
+        set((x) => {
+          x.equipamentos[p.chave] = v as EquipSel;
+          // Trocar módulo ou inversor à mão desfaz o dimensionamento pelo kit (o valor do kit continua em Custos).
+          if (p.chave !== "bateria") x.kitSistema = undefined;
+        })
+      }
+    />
+  ));
   return (
     <div className="aba">
-      {verCustos && <KitsFornecedores e={e} set={set} res={res} codigo={codigo} />}
-      <h3>Equipamentos do dimensionamento</h3>
-      <p className="intro">Escolha do banco de equipamentos ou digite os dados manualmente. Use o módulo e o inversor do kit escolhido para o cálculo da quantidade e da geração.</p>
-      {papeis.map((p) => (
-        <SelEquip
-          key={p.chave}
-          nome={p.chave === "inversor" && e.tipo === "hibrido" ? "Inversor híbrido" : p.nome}
-          tipo={p.chave === "inversor" ? (e.tipo === "on_grid" ? "inversor" : "inversor_offgrid") : p.chave}
-          valor={e.equipamentos[p.chave]}
-          verCustos={verCustos}
-          onChange={(v) => set((x) => (x.equipamentos[p.chave] = v as EquipSel))}
-        />
-      ))}
+      {verCustos && <KitsFornecedores e={e} set={set} res={res} codigo={codigo} podeEscrever={st.podeEscrever} />}
+      {peloKit ? (
+        <details className="avulsos">
+          <summary>Módulo e inversor: vêm do kit ({e.equipamentos.modulo.descricao} · {e.equipamentos.inversor.descricao}). Trocar por equipamentos avulsos</summary>
+          <p className="sub">Escolher um módulo ou inversor aqui desfaz o dimensionamento pelo kit: as quantidades passam a ser calculadas pelo consumo.</p>
+          {seletores}
+        </details>
+      ) : (
+        <>
+          <h3>Equipamentos avulsos</h3>
+          <p className="intro">Sem kit com módulo e inversor identificados: escolha do banco de equipamentos ou digite os dados manualmente.</p>
+          {seletores}
+        </>
+      )}
       {e.tipo !== "on_grid" && (
         <div className="g3">
           <S
@@ -988,7 +1007,7 @@ function AbaResultado({ e, res, verCustos }: { e: EstadoProposta; res: Resultado
             <Kpi rotulo="Módulos" valor={int(og.numeroModulos)} />
             <Kpi rotulo="Inversores" valor={`${og.numeroInversores} × ${num(og.potenciaAcKw / og.numeroInversores, 1)} kW`} sub={`DC/AC ${num(og.relacaoDcAc)}`} />
             <Kpi rotulo="Geração anual" valor={`${int(og.geracaoAnual)} kWh`} sub={`${int(og.produtividade)} kWh/kWp·ano`} />
-            <Kpi rotulo="Área necessária" valor={`${num(og.areaNecessaria, 1)} m²`} />
+            <Kpi rotulo="Área necessária" valor={og.areaNecessaria > 0 ? `${num(og.areaNecessaria, 1)} m²` : "—"} sub={og.areaNecessaria > 0 ? undefined : "área do módulo não informada"} />
             <Kpi rotulo="PR" valor={pct(og.pr)} />
             <Kpi rotulo="Economia mensal média" valor={moeda(og.economiaMensalMedia)} />
             <Kpi rotulo="Conta residual média" valor={moeda(og.contaResidualMedia)} />

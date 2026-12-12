@@ -196,6 +196,8 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .kit-conteudo{margin-top:10px;padding-top:10px;border-top:1px dashed var(--linha)}
 .kit-conteudo ul{margin:0;padding-left:18px}
 .kits-vazio{padding:12px;border:1px dashed var(--linha);border-radius:12px}
+.kit-atual{border:2px solid var(--lar);border-radius:12px;padding:12px 14px;margin:8px 0;display:flex;flex-direction:column;gap:6px}.kit-atual.incompleto{border-color:light-dark(#d9a400,#8a6a10)}.kit-atual .selo{margin-left:8px}
+.avulsos{margin:14px 0;border:1px solid var(--linha);border-radius:12px;padding:10px 14px}.avulsos summary{cursor:pointer;font-weight:600}
 .comp-kits tr.sel td{background:light-dark(#fdf0e8,#2a1d14)}.comp-kits td:nth-child(n+3){white-space:nowrap}
 @media (max-width:700px){.kit-cab{grid-template-columns:1fr}.kit-acoes{flex-wrap:wrap}}
 .cot-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

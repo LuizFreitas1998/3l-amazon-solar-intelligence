@@ -1,6 +1,6 @@
 /** Aba Custos: custo do kit pela Aldo Solar e pela Belenus, com destaque do menor preço e escolha pelo usuário. */
 import { useEffect, useMemo, useState } from "react";
-import { FORNECEDORES, candidatosKit, opcoesDeKit, indiceMenor, numeroBR, type CandidatoKit } from "@/lib/catalogo";
+import { FORNECEDORES, candidatosKit, opcoesDeKit, kitRecomendado, lerKitTecnico, indiceMenor, numeroBR, type CandidatoKit } from "@/lib/catalogo";
 import { itensDoDimensionamento, type CotacaoKit, type EstadoProposta, type ItemKit, type ResultadoProposta } from "@/lib/proposta";
 import { useEstado } from "./store";
 import { useCatalogo, iniciarCatalogo, catalogoVigente, auditar } from "./catalogo-store";
@@ -21,10 +21,19 @@ function useKits(e: EstadoProposta, set: SetE, kwp: number, codigo?: string) {
   const catalogo = useMemo(() => catalogoVigente(cat.lotes), [cat.lotes]);
   const lista = opcoesDeKit(FORNECEDORES, catalogo, Object.values(cat.opcoes), kwp);
   const escolhida = e.cotacoesKit?.find((c) => c.escolhida);
-  const selecionar = (k: CandidatoKit) => {
+  const selecionar = (k: CandidatoKit, automatico = false) => {
     if (k.valor === null) return;
     const agora = new Date().toISOString();
+    const tec = lerKitTecnico(k.itens);
     set((x) => {
+      // O kit define o sistema: módulo, inversor (e bateria) com as quantidades do próprio kit.
+      if (tec.modulo && tec.inversor) {
+        x.equipamentos.modulo = { descricao: tec.modulo.descricao, custo: 0, potenciaWp: tec.modulo.potenciaWp, garantiaAnos: undefined };
+        x.equipamentos.inversor = { descricao: tec.inversor.descricao, custo: 0, potenciaKw: tec.inversor.potenciaKw };
+        if (tec.bateria?.capacidadeKwh && tec.bateria.tensaoV) x.equipamentos.bateria = { descricao: tec.bateria.descricao, custo: 0, capacidadeKwh: tec.bateria.capacidadeKwh, tensaoV: tec.bateria.tensaoV };
+        x.kitSistema = x.tipo === "off_grid" ? undefined : { chave: k.chave, fornecedor: k.fornecedor, nome: k.nome, modulos: tec.modulo.quantidade, inversores: tec.inversor.quantidade, automatico };
+      } else x.kitSistema = undefined;
+      x.semKitAutomatico = false;
       const l = FORNECEDORES.map((ff) => x.cotacoesKit?.find((c) => c.fornecedor === ff) ?? vazia(ff));
       x.cotacoesKit = l.map((c) =>
         c.fornecedor === k.fornecedor
@@ -33,28 +42,78 @@ function useKits(e: EstadoProposta, set: SetE, kwp: number, codigo?: string) {
       );
       if (x.custosKit) x.custosKit = { ...x.custosKit, valorKit: { valor: k.valor!, base: "total" } };
     });
-    auditar(`Kit selecionado${codigo ? ` na proposta ${codigo}` : ""}: ${k.fornecedor}`, `${k.nome}, ${moeda(k.valor)} (${k.origem})`).catch(() => {});
+    auditar(`Kit ${automatico ? "selecionado automaticamente" : "selecionado"}${codigo ? ` na proposta ${codigo}` : ""}: ${k.fornecedor}`, `${k.nome}, ${moeda(k.valor)} (${k.origem})`).catch(() => {});
   };
-  return { lista, escolhida, selecionar, carregando: cat.status !== "ok" };
+  const remover = () =>
+    set((x) => {
+      x.cotacoesKit = x.cotacoesKit?.map((c) => ({ ...c, escolhida: false, escolhidaEm: undefined }));
+      x.kitSistema = undefined;
+      x.semKitAutomatico = true;
+      x.equipamentos.modulo = { descricao: "", custo: 0 };
+      x.equipamentos.inversor = { descricao: "", custo: 0 };
+      if (x.custosKit) x.custosKit = { ...x.custosKit, valorKit: { valor: 0, base: "total" } };
+    });
+  return { lista, escolhida, selecionar, remover, carregando: cat.status !== "ok" };
 }
 
-/** Aba Equipamentos: kits dos fornecedores com conteúdo e comparativo de preço de custo. */
-export function KitsFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string }) {
-  const { lista, escolhida, selecionar } = useKits(e, set, res.kwp, codigo);
+/** Aba Equipamentos: a plataforma escolhe o kit (menor preço na potência necessária); o usuário pode trocar. */
+export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string; podeEscrever: boolean }) {
+  const necessario = res.onGrid?.kwpNecessario ?? res.offGrid?.kwpNecessario ?? res.kwp;
+  const { lista, escolhida, selecionar, remover, carregando } = useKits(e, set, necessario, codigo);
+  const rec = kitRecomendado(lista, necessario);
+  const atual = lista.find((k) => k.chave === escolhida?.referencia);
+  const tecAtual = atual ? lerKitTecnico(atual.itens) : undefined;
+  const fmt = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  // Não troca equipamentos que o usuário já escolheu à mão.
+  const semAvulsos = !!(e.equipamentos.modulo.potenciaWp || e.equipamentos.inversor.potenciaKw);
+  // Seleção automática: sem kit escolhido, a plataforma escolhe o recomendado (uma vez; se o usuário tirar o kit, não volta a escolher).
+  useEffect(() => {
+    if (!carregando && podeEscrever && !escolhida && rec && !e.semKitAutomatico && !semAvulsos) selecionar(rec, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carregando, podeEscrever, escolhida?.referencia, rec?.chave, e.semKitAutomatico, semAvulsos]);
   return (
     <div className="cot-kit">
-      <h3>Kits dos fornecedores (Aldo Solar × Belenus)</h3>
+      <h3>Kit do sistema (Aldo Solar × Belenus)</h3>
+      {escolhida ? (
+        <div className={`kit-atual${tecAtual?.modulo && tecAtual.inversor ? "" : " incompleto"}`}>
+          <div>
+            <b>{atual?.nome ?? escolhida.origem}</b> · {escolhida.fornecedor} · {moeda(escolhida.valor)}
+            {e.kitSistema?.automatico && <Selo cor="cinza">escolhido pela plataforma</Selo>}
+          </div>
+          <small className="sub">
+            {e.kitSistema
+              ? `Dimensionamento pelo kit: ${e.kitSistema.modulos} módulos de ${fmt(e.equipamentos.modulo.potenciaWp ?? 0)} Wp (${fmt((e.kitSistema.modulos * (e.equipamentos.modulo.potenciaWp ?? 0)) / 1000)} kWp) e ${e.kitSistema.inversores} inversor(es) de ${fmt(e.equipamentos.inversor.potenciaKw ?? 0)} kW.`
+              : e.tipo === "off_grid" && tecAtual?.modulo
+                ? "No Off Grid as quantidades saem do perfil de cargas; o módulo e o inversor vêm do kit."
+                : "O conteúdo deste kit não informa a potência do módulo (W) e do inversor (kW): escolha os dois abaixo para o cálculo."}
+            {necessario > 0 && ` Potência necessária pelo consumo: ${fmt(necessario)} kWp.`}
+          </small>
+          {podeEscrever && (
+            <button className="link" onClick={remover}>
+              Tirar o kit e escolher módulo e inversor avulsos
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="sub">
+          {lista.length
+            ? necessario > 0
+              ? "Nenhum kit atende à potência necessária com preço informado: selecione um abaixo ou escolha módulo e inversor avulsos."
+              : "Preencha o consumo (aba Dados e consumo) para a plataforma escolher o kit de menor preço na potência necessária."
+            : ""}
+        </p>
+      )}
       <p className="sub">
-        Compare o preço de custo dos kits, veja o conteúdo de cada um e selecione. O kit selecionado vai para o Valor do Kit (aba Custos e preço) e os itens dele para a proposta.
-        {res.kwp > 0 && ` Os kits de potência mais próxima de ${res.kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp aparecem primeiro.`}
+        A plataforma escolhe o kit de menor preço entre os que atendem à potência necessária (de −5 % a +15 %). Compare abaixo e troque se quiser: o kit define módulo, inversor e
+        quantidades, o Valor do Kit (aba Custos e preço) e os itens da proposta.
       </p>
-      <ListaKits lista={lista} escolhida={escolhida?.referencia} onSelecionar={selecionar} comparar />
+      <ListaKits lista={lista} escolhida={escolhida?.referencia} recomendado={rec?.chave} onSelecionar={(k) => selecionar(k)} comparar />
     </div>
   );
 }
 
 export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string }) {
-  const kwp = res.kwp;
+  const kwp = res.onGrid?.kwpNecessario ?? res.offGrid?.kwpNecessario ?? res.kwp;
   const st = useEstado();
   const cat = useCatalogo();
   useEffect(() => {
@@ -154,7 +213,7 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
   );
 }
 
-function ListaKits({ lista, escolhida, onSelecionar, comparar }: { lista: CandidatoKit[]; escolhida?: string; onSelecionar: (k: CandidatoKit) => void; comparar?: boolean }) {
+function ListaKits({ lista, escolhida, onSelecionar, comparar, recomendado }: { lista: CandidatoKit[]; escolhida?: string; onSelecionar: (k: CandidatoKit) => void; comparar?: boolean; recomendado?: string }) {
   const [aberto, setAberto] = useState<string | null>(null);
   if (!lista.length)
     return (
@@ -209,6 +268,7 @@ function ListaKits({ lista, escolhida, onSelecionar, comparar }: { lista: Candid
                 <Selo cor="cinza">{k.fornecedor}</Selo>
                 {menor !== null && k.valor === menor && <Selo cor="verde">menor preço</Selo>}
                 {sel && <Selo cor="laranja">selecionado</Selo>}
+                {recomendado === k.chave && <Selo cor="azul">recomendado</Selo>}
                 <b>{k.nome}</b>
                 <small className="sub">
                   {k.kwp ? `${k.kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp` : "potência não informada"}

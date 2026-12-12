@@ -137,3 +137,39 @@ describe("opções de kit com conteúdo", async () => {
     expect(l[2].conteudoDetalhado).toBe(false);
   });
 });
+
+describe("kit como base do sistema", async () => {
+  const { lerKitTecnico, kitRecomendado, lerComposicao } = await import("@/lib/catalogo");
+  const { estadoInicial, calcularProposta } = await import("@/lib/proposta");
+  it("identifica módulo, inversor e bateria pelo que está escrito", () => {
+    const t = lerKitTecnico(lerComposicao("8x Módulo BelDemo 600 W | 1x Inversor BelDemo 5 kW | 2x Bateria LiFePO4 5,12 kWh 51,2 V | 1x Estrutura"));
+    expect(t.modulo).toMatchObject({ quantidade: 8, potenciaWp: 600 });
+    expect(t.inversor).toMatchObject({ quantidade: 1, potenciaKw: 5, tipo: "inversor" });
+    expect(t.bateria).toMatchObject({ quantidade: 2, capacidadeKwh: 5.12, tensaoV: 51.2 });
+    expect(lerKitTecnico(lerComposicao("4x Microinversor 2000W | 16x Painel 550Wp")).inversor).toMatchObject({ potenciaKw: 2, tipo: "microinversor" });
+    expect(lerKitTecnico(lerComposicao("Kit fotovoltaico 5 kWp")).modulo).toBeUndefined();
+  });
+  it("recomenda o menor preço na faixa de potência", () => {
+    const k = (chave: string, kwp: number, valor: number) => ({ chave, fornecedor: "x", nome: chave, kwp, valor, origem: "", precoConfirmado: true, conteudoDetalhado: true, itens: [] });
+    const l = [k("a", 4.68, 15300), k("b", 4.8, 14900), k("c", 4.2, 12000), k("d", 10, 24000)];
+    expect(kitRecomendado(l, 4.6)?.chave).toBe("b");
+    expect(kitRecomendado(l, 8)?.chave).toBe("d");
+    expect(kitRecomendado(l, 0)).toBeUndefined();
+  });
+  it("com kit, as quantidades são as do kit e o custo vem do Valor do Kit", () => {
+    const e = estadoInicial("on_grid", 2027);
+    e.irradiacao.hsp = Array(12).fill(4.5);
+    e.consumoMensal = Array(12).fill(600);
+    e.onGrid.tarifaKwh = 1;
+    e.equipamentos.modulo = { descricao: "Módulo 600 W", custo: 0, potenciaWp: 600 };
+    e.equipamentos.inversor = { descricao: "Inversor 5 kW", custo: 0, potenciaKw: 5 };
+    e.kitSistema = { chave: "item:1", fornecedor: "Belenus", nome: "Kit 4,8", modulos: 8, inversores: 1 };
+    e.custosKit = { valorKit: { valor: 14900, base: "total" }, desenvolvimentoProjeto: { valor: 1000, base: "total" }, mobilizacao: { valor: 0, base: "total" }, instalacao: { valor: 400, base: "kwp" }, materialCa: { valor: 0, base: "kwp" } };
+    const r = calcularProposta(e);
+    expect(r.erros).toEqual([]);
+    expect(r.onGrid!.numeroModulos).toBe(8);
+    expect(r.kwp).toBeCloseTo(4.8, 6);
+    expect(r.onGrid!.areaNecessaria).toBe(0);
+    expect(r.precificacao!.precoFinal).toBeGreaterThan(14900);
+  });
+});

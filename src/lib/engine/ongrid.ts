@@ -88,6 +88,8 @@ export interface OnGridInput {
   enquadramento: Enquadramento;
   anoInicio: number;
   fioBPos2028?: number;
+  /** Kit escolhido: quantidades de módulos e inversores vêm do kit em vez do cálculo. */
+  quantidadesFixas?: { modulos: number; inversores: number; origem: string };
 }
 
 export interface BalancoMes {
@@ -268,22 +270,28 @@ export function dimensionarOnGrid(i: OnGridInput): OnGridResult {
     unit: "kWp",
   });
 
-  const numeroModulos = Math.max(1, Math.ceil((kwpNecessario * 1000) / i.modulo.potenciaWp));
+  const fixo = i.quantidadesFixas;
+  const numeroModulos = fixo ? fixo.modulos : Math.max(1, Math.ceil((kwpNecessario * 1000) / i.modulo.potenciaWp));
   const kwpInstalado = (numeroModulos * i.modulo.potenciaWp) / 1000;
   memoria.push({
     label: "Quantidade de módulos",
-    formula: `⌈kWp necessário × 1000 ÷ ${i.modulo.potenciaWp} Wp⌉`,
+    formula: fixo ? `do kit (${fixo.origem})` : `⌈kWp necessário × 1000 ÷ ${i.modulo.potenciaWp} Wp⌉`,
     value: numeroModulos,
     unit: "un",
   });
+  if (fixo && kwpNecessario > 0) {
+    const dif = (kwpInstalado - kwpNecessario) / kwpNecessario;
+    if (dif < -0.05) alertas.push(`O kit tem ${kwpInstalado.toFixed(2)} kWp e o consumo pede ${kwpNecessario.toFixed(2)} kWp (${(dif * 100).toFixed(0)} %): a geração não cobre todo o consumo.`);
+    else if (dif > 0.15) alertas.push(`O kit tem ${kwpInstalado.toFixed(2)} kWp, ${(dif * 100).toFixed(0)} % acima dos ${kwpNecessario.toFixed(2)} kWp que o consumo pede.`);
+  }
   memoria.push({ label: "Potência instalada", formula: "módulos × Wp ÷ 1000", value: kwpInstalado, unit: "kWp" });
 
-  const numeroInversores = Math.max(1, Math.ceil(kwpInstalado / (i.relacaoDcAcAlvo * i.inversor.potenciaKw)));
+  const numeroInversores = fixo ? Math.max(1, fixo.inversores) : Math.max(1, Math.ceil(kwpInstalado / (i.relacaoDcAcAlvo * i.inversor.potenciaKw)));
   const potenciaAc = numeroInversores * i.inversor.potenciaKw;
   const dcac = kwpInstalado / potenciaAc;
   memoria.push({
     label: "Quantidade de inversores",
-    formula: `⌈kWp instalado ÷ (DC/AC alvo ${i.relacaoDcAcAlvo} × ${i.inversor.potenciaKw} kW)⌉`,
+    formula: fixo ? `do kit (${fixo.origem})` : `⌈kWp instalado ÷ (DC/AC alvo ${i.relacaoDcAcAlvo} × ${i.inversor.potenciaKw} kW)⌉`,
     value: numeroInversores,
     unit: "un",
   });
@@ -298,11 +306,11 @@ export function dimensionarOnGrid(i: OnGridInput): OnGridResult {
   const produtividade = geracaoAnual / kwpInstalado;
   memoria.push({ label: "Produtividade específica", formula: "geração anual ÷ kWp instalado", value: produtividade, unit: "kWh/kWp" });
 
-  const area = numeroModulos * i.modulo.areaM2 * i.fatorOcupacaoArea;
+  const area = i.modulo.areaM2 > 0 ? numeroModulos * i.modulo.areaM2 * i.fatorOcupacaoArea : 0;
   memoria.push({
     label: "Área necessária",
-    formula: `módulos × ${i.modulo.areaM2} m² × fator de ocupação ${i.fatorOcupacaoArea}`,
-    value: area,
+    formula: i.modulo.areaM2 > 0 ? `módulos × ${i.modulo.areaM2} m² × fator de ocupação ${i.fatorOcupacaoArea}` : "área do módulo não informada (o kit não traz)",
+    value: i.modulo.areaM2 > 0 ? area : null,
     unit: "m²",
   });
 

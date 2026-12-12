@@ -100,6 +100,10 @@ export interface EstadoProposta {
     custoEvitadoKwh: number;
   };
   equipamentos: { modulo: EquipSel; inversor: EquipSel; bateria?: EquipSel };
+  /** Kit escolhido como base do dimensionamento: quantidades de módulos e inversores do próprio kit (On Grid e Híbrido). */
+  kitSistema?: { chave: string; fornecedor: string; nome: string; modulos: number; inversores: number; automatico?: boolean };
+  /** O usuário tirou o kit: a plataforma não escolhe outro sozinha. */
+  semKitAutomatico?: boolean;
   parametrosCustos: ParametrosCustos;
   /** Modelo de custos por kit (valor do kit e serviços informados direto). Ausente: modelo detalhado. */
   custosKit?: CustosKit;
@@ -246,7 +250,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
       percentualCompensacao: e.onGrid.percentualCompensacao,
       tipoLigacao: e.onGrid.tipoLigacao,
       descontarDisponibilidade: e.onGrid.descontarDisponibilidade,
-      modulo: { potenciaWp: mod.potenciaWp!, areaM2: mod.areaM2 ?? 2.6 },
+      modulo: { potenciaWp: mod.potenciaWp!, areaM2: mod.areaM2 ?? (e.kitSistema ? 0 : 2.6) },
       inversor: { potenciaKw: inv.potenciaKw! },
       relacaoDcAcAlvo: e.onGrid.relacaoDcAcAlvo,
       fatorOcupacaoArea: e.onGrid.fatorOcupacaoArea,
@@ -255,6 +259,7 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
       enquadramento: e.onGrid.enquadramento,
       anoInicio: e.onGrid.anoInicio,
       fioBPos2028: e.premissas.fioBPos2028,
+      quantidadesFixas: e.kitSistema ? { modulos: e.kitSistema.modulos, inversores: e.kitSistema.inversores, origem: `${e.kitSistema.fornecedor}: ${e.kitSistema.nome}` } : undefined,
     };
     const r = capturar(erros, () => dimensionarOnGrid(input));
     if (!r) return out;
