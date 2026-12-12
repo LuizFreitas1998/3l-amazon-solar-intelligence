@@ -10,7 +10,7 @@ import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { dadosExemplo } from "./exemplos";
 import { carregarMunicipios } from "./municipios";
-import { grupos as gruposRef, refPorId } from "./referencia";
+import { grupos as gruposRef, refPorId, REFERENCIA, type ItemRef } from "./referencia";
 import { N, T, S, Kpi, Aviso, Selo, moeda, num, pct, anos, dataBR, useToast, Confirmar } from "./ui";
 
 type Rota = { pag: "painel" | "propostas" | "proposta" | "clientes" | "equipamentos" | "comissoes" | "configuracoes"; id?: string };
@@ -431,7 +431,7 @@ function Equipamentos() {
     }
   }
   const spec = (q: Equipamento) =>
-    q.tipo === "modulo" ? `${num(q.potenciaWp, 0)} Wp · ${num(q.areaM2)} m²` : q.tipo === "bateria" ? `${num(q.capacidadeKwh, 1)} kWh · ${num(q.tensaoV, 0)} V` : `${num(q.potenciaKw, 1)} kW`;
+    q.tipo === "modulo" ? `${num(q.potenciaWp, 0)} Wp · ${num(q.areaM2)} m²` : q.tipo === "bateria" ? `${num(q.capacidadeKwh, 1)} kWh · ${num(q.tensaoV, 1)} V` : `${num(q.potenciaKw, 1)} kW`;
   return (
     <section className="pagina">
       {toast.el}
@@ -530,6 +530,7 @@ function Equipamentos() {
                   <td>
                     {q.fabricante} {q.modelo}
                     {q.ficticio && <small className="fict"> fictício</small>}
+                    {q.refId && !(q.custo > 0) && st.verCustos && <small className="fict"> informe o custo</small>}
                   </td>
                   <td>{spec(q)}</td>
                   <td>{q.garantiaAnos ? `${q.garantiaAnos} anos` : "—"}</td>
@@ -552,9 +553,109 @@ function Equipamentos() {
           </table>
         </div>
       ) : (
-        <p className="sub">Nenhum equipamento cadastrado.</p>
+        <p className="sub">Nenhum equipamento cadastrado{filtro ? " deste tipo" : ""}.</p>
       )}
+      <Catalogo
+        filtro={filtro}
+        podeEscrever={st.podeEscrever}
+        jaNoBanco={new Set(Object.values(st.equipamentos).map((q) => q.refId).filter(Boolean) as string[])}
+        onUsar={(r) => {
+          setEdit(deReferencia(r, ""));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onAdicionarTodos={async (itens) => {
+          let n = 0;
+          try {
+            for (const r of itens) {
+              await salvar("equipamentos", deReferencia(r, "Genérico"));
+              n++;
+            }
+            toast.ok(`${n} ${n === 1 ? "item adicionado" : "itens adicionados"} ao banco. Informe fabricante e custo em Editar.`);
+          } catch (e) {
+            toast.erro(e);
+          }
+        }}
+      />
     </section>
+  );
+}
+
+function deReferencia(r: ItemRef, fabricante: string): Equipamento {
+  return {
+    id: novoId(),
+    tipo: r.tipo,
+    fabricante,
+    modelo: r.descricao,
+    potenciaWp: r.potenciaWp,
+    areaM2: r.areaM2,
+    potenciaKw: r.potenciaKw,
+    capacidadeKwh: r.capacidadeKwh,
+    tensaoV: r.tensaoV,
+    custo: 0,
+    refId: r.id,
+    criadoEm: new Date().toISOString(),
+  };
+}
+
+function Catalogo({ filtro, podeEscrever, jaNoBanco, onUsar, onAdicionarTodos }: { filtro: TipoEquip | ""; podeEscrever: boolean; jaNoBanco: Set<string>; onUsar: (r: ItemRef) => void; onAdicionarTodos: (itens: ItemRef[]) => Promise<void> }) {
+  const [ocupado, setOcupado] = useState("");
+  const tipos = TIPOS_EQ.filter(([t]) => !filtro || t === filtro);
+  const total = REFERENCIA.filter((r) => !filtro || r.tipo === filtro).length;
+  const spec = (r: ItemRef) => (r.tipo === "modulo" ? `${num(r.areaM2)} m²` : "");
+  return (
+    <div className="cartao catalogo">
+      <h2>Catálogo de referência</h2>
+      <p className="sub">
+        {total} opções por potência, sem marca e sem preço. Use “Adicionar” para cadastrar um item no seu banco (você completa fabricante, modelo e custo) ou adicione um grupo inteiro de uma vez.
+      </p>
+      {tipos.map(([t, nome]) => (
+        <div key={t} className="cat-tipo">
+          <h3>{nome}</h3>
+          {gruposRef(t).map(([g, itens]) => {
+            const faltam = itens.filter((r) => !jaNoBanco.has(r.id));
+            return (
+              <details key={g}>
+                <summary>
+                  {g} <small>({itens.length})</small>
+                </summary>
+                {podeEscrever && faltam.length > 0 && (
+                  <button
+                    className="sec peq"
+                    disabled={!!ocupado}
+                    onClick={async () => {
+                      setOcupado(g);
+                      await onAdicionarTodos(faltam);
+                      setOcupado("");
+                    }}
+                  >
+                    {ocupado === g ? "Adicionando…" : `Adicionar os ${faltam.length} ao banco`}
+                  </button>
+                )}
+                <ul className="cat-itens">
+                  {itens.map((r) => (
+                    <li key={r.id}>
+                      <span>
+                        {r.descricao}
+                        {spec(r) && <small> · {spec(r)}</small>}
+                      </span>
+                      {jaNoBanco.has(r.id) ? (
+                        <small className="ok">no banco</small>
+                      ) : (
+                        podeEscrever && (
+                          <button className="link" onClick={() => onUsar(r)}>
+                            Adicionar
+                          </button>
+                        )
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
+      ))}
+    </div>
   );
 }
 

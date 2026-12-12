@@ -39,6 +39,8 @@ export interface Equipamento {
   garantiaAnos?: number;
   fornecedor?: string;
   ficticio?: boolean;
+  /** Criado a partir do catálogo de referência (sem marca/preço de origem). */
+  refId?: string;
   criadoEm: string;
 }
 

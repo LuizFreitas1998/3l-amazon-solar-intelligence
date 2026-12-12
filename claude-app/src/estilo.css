@@ -137,3 +137,14 @@ main{padding:18px 14px 48px}}
 .kit-rot b{display:block}.kit-rot small{color:var(--sub);font-size:12.5px}
 .kit-tot{text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:720px){.kit-linha{grid-template-columns:minmax(0,1fr) 130px}.kit-rot{grid-column:1/-1}.kit-tot{grid-column:1/-1;text-align:start}}
+.catalogo{margin-top:22px}
+.catalogo .cat-tipo h3{font-size:16px;margin:1.1em 0 .3em}
+.catalogo details{border-top:1px solid var(--linha);padding:4px 0}
+.catalogo summary{cursor:pointer;padding:8px 2px;font-weight:600;min-height:36px}
+.catalogo summary small{color:var(--sub);font-weight:400}
+.catalogo button.peq{min-height:34px;padding:4px 12px;font-size:13px;margin:2px 0 8px}
+.cat-itens{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:0 18px}
+.cat-itens li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dashed var(--linha);min-height:38px;font-size:14px}
+.cat-itens small{color:var(--sub)}
+.cat-itens small.ok{color:var(--okc);font-weight:600;padding:0 6px}
+.cat-itens li>small,.cat-itens li>button{white-space:nowrap}
