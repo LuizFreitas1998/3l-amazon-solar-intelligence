@@ -145,16 +145,12 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
     });
     auditar(`Kit escolhido${codigo ? ` na proposta ${codigo}` : ""}: ${c.fornecedor}`, `${moeda(c.valor)} (${c.origem})`).catch(() => {});
   };
-  const { lista, selecionar } = useKits(e, set, kwp, codigo);
   const desatualizada = escolhida && valorKit && (valorKit.base !== "total" || Math.abs(valorKit.valor - (escolhida.valor ?? 0)) > 0.005);
 
   return (
     <div className="cot-kit">
-      <h4>Opções de kit (Aldo Solar e Belenus)</h4>
-      <p className="sub">Kits dos dois fornecedores, do menor para o maior preço{kwp > 0 ? ` (os de potência mais próxima de ${kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp primeiro)` : ""}. Veja o conteúdo e selecione: o valor vai para o Valor do Kit e os itens para a proposta.</p>
-      <ListaKits lista={lista} escolhida={escolhida?.referencia} onSelecionar={selecionar} />
       <h4>Custo do kit por fornecedor</h4>
-      <p className="sub">Também dá para digitar a cotação de cada fornecedor. O menor preço fica destacado; você escolhe qual vai para o Valor do Kit.</p>
+      <p className="sub">O kit é escolhido na aba Equipamentos. Aqui dá para conferir ou digitar a cotação de cada fornecedor; o menor preço fica destacado e você escolhe qual vai para o Valor do Kit.</p>
       <div className="cot-grade">
         {cots.map((c, i) => {
           const cands = candidatosKit(c.fornecedor, catalogo, opcoes, kwp);
