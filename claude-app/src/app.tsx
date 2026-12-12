@@ -4,7 +4,7 @@ import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosInstalacaoDefin
 import { PREMISSAS_PADRAO, CONFIG_COMERCIAL_PADRAO, SEGMENTO_NOME, UFS, type PremissasFinanceiras } from "@/lib/domain";
 import { BASES_COMISSAO, calcularComissao, type BaseComissao, type RegraComissao } from "@/lib/engine/commissions";
 import { calcularProposta } from "@/lib/proposta";
-import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, lerEstado, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
+import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { dadosExemplo } from "./exemplos";
@@ -616,13 +616,14 @@ function Configuracoes() {
   const carregado = st.status === "ok" || st.status === "local";
   // Atualiza os formulários quando os dados chegam do armazenamento.
   const sinal = JSON.stringify([st.custos, st.comercial, st.premissas, st.empresa]);
-  useEffect(() => {
-    const s = lerEstado();
-    setCustos({ ...parametrosCustosVazios(), ...(s.custos?.valores ?? {}) });
-    setCom(structuredClone(s.comercial ?? CONFIG_COMERCIAL_PADRAO));
-    setPrem({ ...PREMISSAS_PADRAO, ...(s.premissas ?? {}) });
-    setEmp({ nome: "3L Amazon", cnpj: "", telefone: "", email: "", cidade: "Manaus/AM", ...(s.empresa ?? {}) });
-  }, [sinal]);
+  const [sinalVisto, setSinalVisto] = useState(sinal);
+  if (sinal !== sinalVisto) {
+    setSinalVisto(sinal);
+    setCustos({ ...parametrosCustosVazios(), ...(st.custos?.valores ?? {}) });
+    setCom(structuredClone(st.comercial ?? CONFIG_COMERCIAL_PADRAO));
+    setPrem({ ...PREMISSAS_PADRAO, ...(st.premissas ?? {}) });
+    setEmp({ nome: "3L Amazon", cnpj: "", telefone: "", email: "", cidade: "Manaus/AM", ...(st.empresa ?? {}) });
+  }
   const ro = !st.podeEscrever || !carregado;
   const g = async (f: () => Promise<void>, msg: string) => {
     try {

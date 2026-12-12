@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { calcularProposta, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
@@ -22,9 +22,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
   const toast = useToast();
   const res = useMemo(() => (rasc ? calcularProposta(rasc.estado) : null), [rasc]);
   // A proposta recém-criada (ou aberta por link) pode chegar do armazenamento depois da tela.
-  useEffect(() => {
-    if (!rasc && original) setRasc(structuredClone(original));
-  }, [rasc, original]);
+  if (!rasc && original) setRasc(structuredClone(original));
 
   if (!rasc || !res) {
     return (
