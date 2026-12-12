@@ -2,6 +2,7 @@ import { estadoInicial, calcularProposta, type EstadoProposta, type ResultadoPro
 import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO } from "@/lib/domain";
 import { parametrosCustosVazios } from "@/lib/engine/bom";
 import { calcularComissao } from "@/lib/engine/commissions";
+import { buscarMunicipio, irradiacaoDe } from "./municipios";
 import { lerEstado, novoId, type Proposta, type ResumoProposta, type ConfigComercial } from "./store";
 
 export const STATUS: Record<string, { nome: string; cor: string }> = {
@@ -49,7 +50,11 @@ export function novaProposta(clienteId: string, tipo: "on_grid" | "off_grid"): P
   e.parametrosCustos = st.custos ? { ...parametrosCustosVazios(), ...st.custos.valores } : parametrosCustosVazios();
   const agora = new Date().toISOString();
   const cli = st.clientes[clienteId];
+  // Irradiação automática pelo município do cliente, quando ele está cadastrado.
+  const mun = buscarMunicipio(cli?.cidade, cli?.uf);
+  if (mun) e.irradiacao = irradiacaoDe(mun);
   return {
+    local: mun ? { ibge: mun.ibge, nome: mun.nome, uf: mun.uf } : undefined,
     id: novoId(),
     codigo: proximoCodigo(),
     clienteId,

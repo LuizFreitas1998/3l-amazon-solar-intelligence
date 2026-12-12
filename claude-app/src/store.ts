@@ -65,6 +65,8 @@ export interface Proposta {
   validadeDias: number;
   observacoes: string;
   ficticio?: boolean;
+  /** Município do projeto (define a irradiação automática). */
+  local?: { ibge: number; nome: string; uf: string };
   criadoEm: string;
   atualizadoEm: string;
   versao: number;

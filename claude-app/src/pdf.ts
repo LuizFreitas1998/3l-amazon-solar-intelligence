@@ -128,6 +128,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   const og = r.onGrid;
   const off = r.offGrid;
   const linhasSist: string[][] = [
+    ...(p.local ? [["Local de instalação", `${p.local.nome}/${p.local.uf}`]] : []),
     ["Potência instalada", `${num(r.kwp)} kWp`],
     ["Módulos", `${og?.numeroModulos ?? off?.numeroModulos} × ${mod.descricao} (${int(mod.potenciaWp)} Wp)`],
     ["Inversores", `${og?.numeroInversores ?? off?.inversores} × ${inv.descricao} (${num(inv.potenciaKw, 1)} kW)`],

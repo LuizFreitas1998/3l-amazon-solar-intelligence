@@ -130,3 +130,5 @@ details.calc[open] summary{margin-bottom:10px}
 main{padding:18px 14px 48px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--linha)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub);font-size:12.5px}.stack td:empty{display:none}.acoes-l{text-align:start}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.local{border-color:var(--laranja)}.local .sub{margin-top:8px}
+.linha-local{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;max-width:620px;margin-bottom:6px}

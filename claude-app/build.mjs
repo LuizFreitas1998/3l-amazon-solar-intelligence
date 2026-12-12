@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 const raiz = path.dirname(fileURLToPath(import.meta.url));
@@ -18,4 +18,5 @@ const css = readFileSync(path.join(raiz, "src/estilo.css"), "utf8");
 const html = readFileSync(path.join(raiz, "modelo.html"), "utf8").replace("/*CSS*/", () => css).replace("/*JS*/", () => js);
 mkdirSync(path.join(raiz, "dist"), { recursive: true });
 writeFileSync(path.join(raiz, "dist/index.html"), html);
+copyFileSync(path.join(raiz, "public/hsp-municipios.json"), path.join(raiz, "dist/hsp-municipios.json"));
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

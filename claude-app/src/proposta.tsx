@@ -8,6 +8,8 @@ import { useEstado, salvar, excluir, temIA, temDownloads, lerContaIA, baixar, ty
 import { STATUS, resumir, comissaoPrevista, tarifaComTributos, comercialAtual, premissasAtuais } from "./negocio";
 import { N, T, S, Kpi, Aviso, Selo, BarrasMensais, FluxoAcumulado, moeda, num, int, pct, anos, useToast, Confirmar } from "./ui";
 import { gerarPdf } from "./pdf";
+import { useMunicipios, buscarMunicipio, irradiacaoDe, type Municipio } from "./municipios";
+import { UFS } from "@/lib/domain";
 
 type Aba = "dados" | "equip" | "cargas" | "custos" | "resultado" | "venda";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -139,7 +141,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
               </button>
             ))}
           </nav>
-          {aba === "dados" && <AbaDados e={e} set={set} />}
+          {aba === "dados" && <AbaDados e={e} set={set} p={rasc} setP={setP} />}
           {aba === "equip" && <AbaEquip e={e} set={set} verCustos={st.verCustos} />}
           {aba === "cargas" && <AbaCargas e={e} set={set} />}
           {aba === "custos" && st.verCustos && <AbaCustos e={e} set={set} res={res} />}
@@ -220,7 +222,71 @@ function Grade12({ valores, onChange, unidade, rotulo }: { valores: number[]; on
   );
 }
 
-function AbaDados({ e, set }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void }) {
+function LocalProjeto({ p, setP }: { p: Proposta; setP: (f: (p: Proposta) => void) => void }) {
+  const mun = useMunicipios();
+  const cli = useEstado().clientes[p.clienteId];
+  const [uf, setUf] = useState(p.local?.uf ?? cli?.uf ?? "AM");
+  const [txt, setTxt] = useState(p.local?.nome ?? "");
+  const opcoes = mun.lista.filter((m) => m.uf === uf);
+  const doCliente = !p.local ? buscarMunicipio(cli?.cidade, cli?.uf) : undefined;
+  const aplicar = (m: Municipio) => {
+    setTxt(m.nome);
+    setUf(m.uf);
+    setP((x) => {
+      x.local = { ibge: m.ibge, nome: m.nome, uf: m.uf };
+      x.estado.irradiacao = irradiacaoDe(m);
+    });
+  };
+  const naoAchou = txt.trim().length > 2 && mun.status === "ok" && !buscarMunicipio(txt, uf);
+  return (
+    <fieldset className="local">
+      <legend>Local do projeto</legend>
+      {mun.status === "erro" ? (
+        <Aviso tipo="alerta">Não foi possível carregar a base de irradiação por município. Preencha o HSP manualmente.</Aviso>
+      ) : (
+        <>
+          <div className="linha-local">
+            <S rotulo="UF" valor={uf} opcoes={UFS.map((u) => [u, u] as [string, string])} onChange={(v) => { setUf(v); setTxt(""); }} />
+            <label className="campo">
+              <span>Município</span>
+              <input
+                list="lista-municipios"
+                value={txt}
+                placeholder={mun.status === "carregando" ? "Carregando municípios…" : "Digite e escolha o município"}
+                disabled={mun.status !== "ok"}
+                aria-invalid={naoAchou || undefined}
+                onChange={(ev) => {
+                  setTxt(ev.target.value);
+                  const m = buscarMunicipio(ev.target.value, uf);
+                  if (m) aplicar(m);
+                }}
+              />
+              <datalist id="lista-municipios">
+                {opcoes.map((m) => (
+                  <option key={m.ibge} value={m.nome} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+          {naoAchou && <p className="sub">Município não encontrado em {uf}. Escolha um nome da lista.</p>}
+          {doCliente && (
+            <button type="button" className="sec" onClick={() => aplicar(doCliente)}>
+              Usar {doCliente.nome}/{doCliente.uf} (cadastro do cliente)
+            </button>
+          )}
+          {p.local && (
+            <p className="sub">
+              Irradiação de <b>{p.local.nome}/{p.local.uf}</b> preenchida automaticamente pelo Atlas Brasileiro de Energia Solar (INPE, 2017), média mensal no plano horizontal. Com módulos inclinados, a irradiação no plano dos
+              módulos costuma ser um pouco maior: ajuste os meses à mão se tiver esse valor (ex.: CRESESB/SunData).
+            </p>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function AbaDados({ e, set, p, setP }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; p: Proposta; setP: (f: (p: Proposta) => void) => void }) {
   const [calc, setCalc] = useState({ te: 0, tusd: 0, icms: 0.2, pis: 0.0108, cofins: 0.0497, fioB: 0 });
   const tar = tarifaComTributos(calc.te, calc.tusd, calc.icms, calc.pis, calc.cofins);
   const og = e.onGrid;
@@ -228,6 +294,7 @@ function AbaDados({ e, set }: { e: EstadoProposta; set: (f: (e: EstadoProposta) 
     <div className="aba">
       <p className="intro">Preencha os campos manualmente. A leitura da conta por IA é opcional e só ajuda a preencher; revise sempre os valores.</p>
       {e.tipo === "on_grid" && <LeituraIA set={set} />}
+      <LocalProjeto p={p} setP={setP} />
       {e.tipo === "on_grid" && <Grade12 rotulo="Consumo mensal (kWh)" unidade="kWh" valores={e.consumoMensal} onChange={(v) => set((x) => (x.consumoMensal = v))} />}
       <Grade12
         rotulo="Irradiação: HSP (kWh/m²·dia)"

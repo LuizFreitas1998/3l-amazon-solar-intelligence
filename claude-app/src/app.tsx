@@ -8,6 +8,7 @@ import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente
 import { STATUS, novaProposta } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { dadosExemplo } from "./exemplos";
+import { carregarMunicipios } from "./municipios";
 import { N, T, S, Kpi, Aviso, Selo, moeda, num, pct, anos, dataBR, useToast, Confirmar } from "./ui";
 
 type Rota = { pag: "painel" | "propostas" | "proposta" | "clientes" | "equipamentos" | "comissoes" | "configuracoes"; id?: string };
@@ -901,3 +902,4 @@ function Configuracoes() {
 
 createRoot(document.getElementById("raiz")!).render(<App />);
 iniciar();
+carregarMunicipios();
