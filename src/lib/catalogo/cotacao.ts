@@ -23,6 +23,8 @@ export interface CandidatoKit {
   origem: string;
   consultadoEm?: string;
   precoConfirmado: boolean;
+  /** Composição para a proposta (sem preços). */
+  itens: { descricao: string; quantidade: number; unidade?: string }[];
 }
 
 /**
@@ -40,6 +42,7 @@ export function candidatosKit(fornecedor: string, catalogo: ItemCatalogo[], opco
       origem: `Catálogo ${fornecedor}${i.sku ? `, SKU ${i.sku}` : ""}`,
       consultadoEm: i.consultadoEm,
       precoConfirmado: i.precoStatus === "confirmado",
+      itens: [{ descricao: [i.marca, i.descricao].filter(Boolean).join(" "), quantidade: 1, unidade: i.esp.unidade ?? "un" }],
     }));
   const ops = opcoes
     .map((o): CandidatoKit | null => {
@@ -54,6 +57,7 @@ export function candidatosKit(fornecedor: string, catalogo: ItemCatalogo[], opco
         origem: `Orçamento "${o.nome}"`,
         consultadoEm: r.consultaMaisAntiga,
         precoConfirmado: r.totalNaoConfirmado === 0 && !r.itensSemPreco.length,
+        itens: linhas.map((l) => ({ descricao: [l.item.marca, l.item.descricao].filter((x) => x && !(l.item.descricao ?? "").includes(x)).join(" ") || l.item.descricao, quantidade: l.quantidade, unidade: l.item.esp.unidade ?? "un" })),
       };
     })
     .filter((x): x is CandidatoKit => !!x);

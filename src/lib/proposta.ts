@@ -24,6 +24,12 @@ export interface EquipSel {
   manual?: boolean;
 }
 
+export interface ItemKit {
+  descricao: string;
+  quantidade: number;
+  unidade?: string;
+}
+
 export interface CotacaoKit {
   fornecedor: string;
   /** Custo do kit em R$; null = não informado. */
@@ -34,6 +40,8 @@ export interface CotacaoKit {
   /** Data da consulta ao fornecedor (ISO), quando conhecida. */
   consultadoEm?: string;
   precoConfirmado?: boolean;
+  /** Composição do kit que aparece na proposta comercial (sem preços). */
+  itens?: ItemKit[];
   escolhida?: boolean;
   escolhidaEm?: string;
 }
@@ -83,6 +91,21 @@ export interface EstadoProposta {
     precoNegociado?: number | null;
   };
   premissas: PremissasFinanceiras;
+}
+
+/** Equipamentos principais vindos do dimensionamento (quando o kit não traz composição própria). */
+export function itensDoDimensionamento(e: EstadoProposta, r: { onGrid?: OnGridResult; offGrid?: OffGridResult }): ItemKit[] {
+  const mod = e.equipamentos.modulo;
+  const inv = e.equipamentos.inversor;
+  const bat = e.equipamentos.bateria;
+  const out: ItemKit[] = [];
+  const nMod = r.onGrid?.numeroModulos ?? r.offGrid?.numeroModulos;
+  const nInv = r.onGrid?.numeroInversores ?? r.offGrid?.inversores;
+  const com = (pref: string, d: string, extra?: string) => `${/^\s*(m[oó]dulo|inversor|bateria|microinversor)/i.test(d) ? "" : `${pref} `}${d}${extra ? ` (${extra})` : ""}`;
+  if (nMod && mod.descricao) out.push({ descricao: com("Módulo fotovoltaico", mod.descricao, mod.potenciaWp ? `${mod.potenciaWp} Wp` : undefined), quantidade: nMod, unidade: "un" });
+  if (nInv && inv.descricao) out.push({ descricao: com("Inversor", inv.descricao, inv.potenciaKw ? `${String(inv.potenciaKw).replace(".", ",")} kW` : undefined), quantidade: nInv, unidade: "un" });
+  if (bat?.descricao && r.offGrid?.baterias.total) out.push({ descricao: com("Bateria", bat.descricao), quantidade: r.offGrid.baterias.total, unidade: "un" });
+  return out;
 }
 
 export interface ResultadoProposta {

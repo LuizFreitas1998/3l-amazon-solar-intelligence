@@ -765,7 +765,7 @@ function AbaCustos({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: Es
       </p>
       {e.custosKit ? (
         <>
-          <CotacaoKitFornecedores e={e} set={set} kwp={res.kwp} codigo={codigo} />
+          <CotacaoKitFornecedores e={e} set={set} res={res} codigo={codigo} />
           <CamposKit kit={e.custosKit} kwp={res.kwp} onChange={(k) => set((x) => (x.custosKit = k))} />
           {!(e.custosKit.valorKit.valor > 0) && <p className="sub">Sem valor do kit, o cálculo usa o custo unitário dos equipamentos (aba Equipamentos).</p>}
           <h4>Indiretos</h4>

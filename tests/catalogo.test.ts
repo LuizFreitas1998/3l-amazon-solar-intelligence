@@ -101,6 +101,8 @@ describe("cotação do kit por fornecedor", () => {
     const c = candidatosKit("Belenus", [k1, k2, mod], [op], 5.5);
     expect(c.map((x) => x.valor)).toEqual([14000, 24000]);
     expect(c[1].rotulo).toContain("acima do dimensionado");
-    expect(candidatosKit("Aldo Solar", [k1], [op], 5.5)[0]).toMatchObject({ chave: "opcao:o1", valor: 11000 });
+    const a = candidatosKit("Aldo Solar", [k1], [op], 5.5)[0];
+    expect(a).toMatchObject({ chave: "opcao:o1", valor: 11000 });
+    expect(a.itens.map((x) => x.quantidade)).toEqual([10, 1]);
   });
 });

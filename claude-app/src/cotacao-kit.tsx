@@ -1,7 +1,7 @@
 /** Aba Custos: custo do kit pela Aldo Solar e pela Belenus, com destaque do menor preço e escolha pelo usuário. */
 import { useEffect, useMemo, useState } from "react";
 import { FORNECEDORES, candidatosKit, indiceMenor, numeroBR } from "@/lib/catalogo";
-import type { CotacaoKit, EstadoProposta } from "@/lib/proposta";
+import { itensDoDimensionamento, type CotacaoKit, type EstadoProposta, type ItemKit, type ResultadoProposta } from "@/lib/proposta";
 import { useEstado } from "./store";
 import { useCatalogo, iniciarCatalogo, catalogoVigente, auditar } from "./catalogo-store";
 import { Selo, moeda } from "./ui";
@@ -9,7 +9,8 @@ import { Selo, moeda } from "./ui";
 const dataHora = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "não informado");
 const vazia = (fornecedor: string): CotacaoKit => ({ fornecedor, valor: null, origem: "não informado" });
 
-export function CotacaoKitFornecedores({ e, set, kwp, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; kwp: number; codigo?: string }) {
+export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; res: ResultadoProposta; codigo?: string }) {
+  const kwp = res.kwp;
   const st = useEstado();
   const cat = useCatalogo();
   useEffect(() => {
@@ -26,6 +27,11 @@ export function CotacaoKitFornecedores({ e, set, kwp, codigo }: { e: EstadoPropo
     set((x) => {
       const lista = FORNECEDORES.map((ff) => x.cotacoesKit?.find((k) => k.fornecedor === ff) ?? vazia(ff));
       x.cotacoesKit = lista.map((k) => (k.fornecedor === f ? { ...k, ...c, escolhida: false, escolhidaEm: undefined } : k));
+    });
+  const gravarItens = (f: string, itens: ItemKit[]) =>
+    set((x) => {
+      const lista = FORNECEDORES.map((ff) => x.cotacoesKit?.find((k) => k.fornecedor === ff) ?? vazia(ff));
+      x.cotacoesKit = lista.map((k) => (k.fornecedor === f ? { ...k, itens } : k));
     });
   const usar = (c: CotacaoKit) => {
     if (c.valor === null) return;
@@ -62,7 +68,7 @@ export function CotacaoKitFornecedores({ e, set, kwp, codigo }: { e: EstadoPropo
                     if (v === "") return gravar(c.fornecedor, { valor: null, origem: "não informado", referencia: undefined, consultadoEm: undefined, precoConfirmado: undefined });
                     if (v === "manual") return gravar(c.fornecedor, { origem: "Digitado (cotação do fornecedor)", referencia: "manual", consultadoEm: new Date().toISOString(), precoConfirmado: false });
                     const k = cands.find((x) => x.chave === v);
-                    if (k) gravar(c.fornecedor, { valor: k.valor, origem: k.origem, referencia: k.chave, consultadoEm: k.consultadoEm, precoConfirmado: k.precoConfirmado });
+                    if (k) gravar(c.fornecedor, { valor: k.valor, origem: k.origem, referencia: k.chave, consultadoEm: k.consultadoEm, precoConfirmado: k.precoConfirmado, itens: k.itens });
                   }}
                 >
                   <option value="">Não informado</option>
@@ -82,6 +88,7 @@ export function CotacaoKitFornecedores({ e, set, kwp, codigo }: { e: EstadoPropo
                 {c.consultadoEm && ` · ${c.referencia === "manual" ? "informado em" : "consulta de"} ${dataHora(c.consultadoEm)}`}
                 {c.valor !== null && !c.precoConfirmado && " · não confirmado"}
               </small>
+              <ItensKit itens={c.itens ?? []} onChange={(it) => gravarItens(c.fornecedor, it)} doDimensionamento={() => itensDoDimensionamento(e, res)} />
               <button className={c.escolhida ? "sec" : ""} disabled={c.valor === null || !!c.escolhida} onClick={() => usar(c)}>
                 {c.escolhida ? "Em uso no Valor do Kit" : "Usar este kit"}
               </button>
@@ -114,5 +121,49 @@ function ValorManual({ valor, onChange }: { valor: number | null; onChange: (v: 
         }}
       />
     </label>
+  );
+}
+
+/** Composição do kit (aparece na proposta comercial, sem preços). */
+function ItensKit({ itens, onChange, doDimensionamento }: { itens: ItemKit[]; onChange: (i: ItemKit[]) => void; doDimensionamento: () => ItemKit[] }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <div className="itens-kit">
+      <button className="link" onClick={() => setAberto(!aberto)} aria-expanded={aberto}>
+        {aberto ? "Ocultar" : "Ver e editar"} itens do kit ({itens.length})
+      </button>
+      {aberto && (
+        <>
+          {itens.length ? (
+            <ul>
+              {itens.map((it, i) => (
+                <li key={i}>
+                  <input type="number" min={1} aria-label="Quantidade" value={it.quantidade} onChange={(ev) => {
+                    const q = Math.max(1, Math.round(Number(ev.target.value) || 1));
+                    onChange(itens.map((x, j) => (j === i ? { ...x, quantidade: q } : x)));
+                  }} />
+                  <input aria-label="Item" value={it.descricao} onChange={(ev) => onChange(itens.map((x, j) => (j === i ? { ...x, descricao: ev.target.value } : x)))} onBlur={(ev) => {
+                    if (!ev.target.value.trim()) onChange(itens.filter((_, j) => j !== i));
+                  }} />
+                  <button className="link" aria-label={`Remover ${it.descricao}`} onClick={() => onChange(itens.filter((_, j) => j !== i))}>
+                    Remover
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="sub">Sem itens. A proposta mostrará os equipamentos do dimensionamento.</p>
+          )}
+          <div className="acoes">
+            <button className="sec" onClick={() => onChange([...itens, { descricao: "Novo item", quantidade: 1, unidade: "un" }])}>
+              Adicionar item
+            </button>
+            <button className="sec" onClick={() => onChange([...doDimensionamento(), ...itens.filter((x) => !/^(m[oó]dulo|inversor|bateria)/i.test(x.descricao))])}>
+              Usar módulos e inversores do dimensionamento
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

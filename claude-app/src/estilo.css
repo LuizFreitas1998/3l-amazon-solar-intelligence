@@ -186,3 +186,8 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .cot-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cot-valor{font-size:24px;font-weight:700}
 .alerta-txt{color:var(--lar)}
+.itens-kit ul{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px}
+.itens-kit li{display:grid;grid-template-columns:64px 1fr auto;gap:6px;align-items:center}
+.itens-kit input{min-height:36px;width:100%}
+.itens-kit .acoes{display:flex;gap:6px;flex-wrap:wrap}
+.itens-kit .acoes button{min-height:34px;font-size:13px;padding:4px 10px}

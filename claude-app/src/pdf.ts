@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import type { ResultadoProposta } from "@/lib/proposta";
+import { itensDoDimensionamento, type ResultadoProposta } from "@/lib/proposta";
 import { CATEGORIAS } from "@/lib/engine/pricing";
 import type { Estado, Proposta } from "./store";
 import { comissaoPrevista, STATUS } from "./negocio";
@@ -143,6 +143,14 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   if (garantias) linhasSist.push(["Garantias de fabricante", garantias]);
   tabela(null, linhasSist, { larguras: { 0: 48 } });
 
+  // Itens do kit (composição sem preços; a escolhida na aba Custos ou, sem ela, o dimensionamento)
+  const kitEsc = e.cotacoesKit?.find((c) => c.escolhida);
+  const itensKit = (kitEsc?.itens?.length ? kitEsc.itens : itensDoDimensionamento(e, r)).filter((i) => i.descricao.trim());
+  if (itensKit.length) {
+    titulo(kitEsc?.itens?.length ? "Itens do kit" : "Principais equipamentos");
+    tabela(["Qtd.", "Un.", "Item"], itensKit.map((i) => [int(i.quantidade), i.unidade || "un", i.descricao]), { colunasNum: [0], larguras: { 0: 16, 1: 14 } });
+  }
+
   // Gráfico mensal
   if (y > 215) {
     doc.addPage();
@@ -204,6 +212,15 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   }
 
   if (tipo === "gerencial") {
+    if (e.cotacoesKit?.some((c) => c.valor !== null)) {
+      titulo("Cotação do kit por fornecedor");
+      const menorV = Math.min(...e.cotacoesKit.filter((c) => c.valor !== null && c.valor > 0).map((c) => c.valor!));
+      tabela(
+        ["Fornecedor", "Custo do kit", "Origem", "Situação"],
+        e.cotacoesKit.map((c) => [c.fornecedor, c.valor === null ? "não informado" : moeda(c.valor), `${c.origem}${c.consultadoEm ? ` (${dataBR(c.consultadoEm)})` : ""}`, [c.escolhida ? "escolhido" : "", c.valor === menorV ? "menor preço" : "", c.valor !== null && !c.precoConfirmado ? "não confirmado" : ""].filter(Boolean).join(", ") || "—"]),
+        { colunasNum: [1] },
+      );
+    }
     titulo("Composição de custos");
     tabela(
       ["Categoria", "Descrição", "Qtd.", "Unid.", "Custo unit.", "Total"],
