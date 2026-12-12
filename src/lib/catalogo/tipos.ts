@@ -35,7 +35,7 @@ export const CATEGORIAS: [CategoriaCatalogo, string][] = [
   ["protecao", "Proteções e quadros"],
   ["acessorio", "Acessórios"],
 ];
-export const FORNECEDORES = ["Aldo Solar", "Belenus"] as const;
+export const FORNECEDORES = ["Aldo Solar", "Belenus", "Fotus"] as const;
 
 export const nomeCategoria = (c: CategoriaCatalogo) => CATEGORIAS.find((x) => x[0] === c)?.[1] ?? c;
 
@@ -70,7 +70,7 @@ export interface Especificacoes {
 
 export interface ItemCatalogo {
   id: string;
-  fornecedor: string; // "Aldo Solar", "Belenus"
+  fornecedor: string; // "Aldo Solar", "Belenus", "Fotus"
   sku?: string;
   marca?: string;
   modelo?: string;

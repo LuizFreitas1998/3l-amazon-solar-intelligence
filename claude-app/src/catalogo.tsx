@@ -32,6 +32,7 @@ import { S, T, Kpi, Aviso, Selo, moeda, num, useToast, Confirmar } from "./ui";
 const DICA_FORNECEDOR: Record<string, string> = {
   "Aldo Solar": "kits, módulos, inversores, conectores, cabos, estruturas, proteções e acessórios",
   Belenus: "estruturas, fixadores, parafusos, suportes, componentes de montagem e acessórios",
+  Fotus: "kits geradores, módulos, inversores, estruturas e acessórios",
 };
 const dataHora = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const linkSeguro = (u?: string) => (u && /^https:\/\//i.test(u) ? u : undefined);
@@ -389,7 +390,7 @@ function Consulta({ fornecedorInicial, podeEscrever, onFechar, onToast }: { forn
     <div className="cartao consulta">
       <h2>Nova consulta a fornecedor</h2>
       <Aviso tipo="alerta">
-        <b>Consulta automática à {fornecedor}: depende de credencial e de API oficial.</b> Nem a Aldo Solar nem a Belenus publicam API para integradores, e esta versão dentro do Claude não guarda usuário e
+        <b>Consulta automática à {fornecedor}: depende de credencial e de API oficial.</b> Aldo Solar, Belenus e Fotus não publicam API para integradores, e esta versão dentro do Claude não guarda usuário e
         senha. Entre no portal do fornecedor com o seu login e traga os dados por planilha, tabela copiada ou print. Se o portal pedir código ou CAPTCHA, conclua no próprio site e depois volte aqui.
       </Aviso>
       {!podeEscrever ? (

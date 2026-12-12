@@ -13,7 +13,7 @@ const autorizado = async () => {
   return s && pode(s.perfil, "equipamentos") && pode(s.perfil, "custos") ? s : null;
 };
 
-/** Estado do conector e últimas consultas (sem expor credenciais). GET /api/catalogo/aldo ou /api/catalogo/belenus. */
+/** Estado do conector e últimas consultas (sem expor credenciais). GET /api/catalogo/aldo, /belenus ou /fotus. */
 export async function GET(_: Request, ctx: Ctx) {
   if (!(await autorizado())) return Response.json({ erro: "Não autorizado" }, { status: 401 });
   const id = (await ctx.params).fornecedor;

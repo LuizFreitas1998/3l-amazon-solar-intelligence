@@ -178,7 +178,7 @@ export const arquivos = pgTable("arquivos", {
 /** Cada tentativa de atualização de catálogo de fornecedor (rotina diária ou manual). Sem segredos. */
 export const catalogoConsultas = pgTable("catalogo_consultas", {
   id: serial("id").primaryKey(),
-  fornecedor: text("fornecedor").notNull(), // "Aldo Solar" | "Belenus"
+  fornecedor: text("fornecedor").notNull(), // "Aldo Solar" | "Belenus" | "Fotus"
   origem: text("origem").notNull(), // rotina_diaria | manual
   status: text("status").notNull(), // em_andamento | sucesso | falha | depende_de_api | nao_configurado
   codigo: text("codigo"), // credencial_invalida | acao_humana | indisponivel | limite | formato_alterado

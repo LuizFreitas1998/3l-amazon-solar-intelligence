@@ -107,7 +107,7 @@ export interface EstadoProposta {
   parametrosCustos: ParametrosCustos;
   /** Modelo de custos por kit (valor do kit e serviços informados direto). Ausente: modelo detalhado. */
   custosKit?: CustosKit;
-  /** Cotações do kit por fornecedor (ex.: Aldo Solar × Belenus) e a escolhida para o Valor do Kit. */
+  /** Cotações do kit por fornecedor (ex.: Aldo Solar × Belenus × Fotus) e a escolhida para o Valor do Kit. */
   cotacoesKit?: CotacaoKit[];
   itensAdicionais: ItemCusto[];
   comercial: {

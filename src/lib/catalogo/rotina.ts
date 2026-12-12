@@ -1,6 +1,6 @@
 import "server-only";
 /**
- * Rotina de atualização dos catálogos de fornecedores (Aldo Solar e Belenus).
+ * Rotina de atualização dos catálogos de fornecedores (Aldo Solar, Belenus e Fotus).
  * Roda todo dia pela tarefa agendada (scripts/atualizar-catalogos.ts) e também sob demanda.
  * Cada tentativa vira um registro em catalogo_consultas, com sucesso ou o motivo da falha.
  * Itens que não vierem numa consulta mantêm a data antiga: nunca aparecem como atuais.

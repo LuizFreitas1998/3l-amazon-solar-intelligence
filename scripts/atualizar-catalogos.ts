@@ -1,5 +1,5 @@
 /**
- * Rotina diária: atualiza os catálogos da Aldo Solar e da Belenus.
+ * Rotina diária: atualiza os catálogos da Aldo Solar, Belenus e Fotus.
  * Uso: npm run catalogo:atualizar   (no Render, roda como Cron Job todo dia às 06:00 de Manaus)
  * Nunca imprime credenciais: só fornecedor, situação e quantidade de itens.
  */

@@ -1,4 +1,4 @@
-/** Aba Custos: custo do kit pela Aldo Solar e pela Belenus, com destaque do menor preço e escolha pelo usuário. */
+/** Aba Custos: custo do kit pela Aldo Solar, Belenus e Fotus, com destaque do menor preço e escolha pelo usuário. */
 import { useEffect, useMemo, useState } from "react";
 import { FORNECEDORES, candidatosKit, opcoesDeKit, kitRecomendado, lerKitTecnico, indiceMenor, numeroBR, type CandidatoKit } from "@/lib/catalogo";
 import { itensDoDimensionamento, type CotacaoKit, type EstadoProposta, type ItemKit, type ResultadoProposta } from "@/lib/proposta";
@@ -73,7 +73,7 @@ export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: Est
   }, [carregando, podeEscrever, escolhida?.referencia, rec?.chave, e.semKitAutomatico, semAvulsos]);
   return (
     <div className="cot-kit">
-      <h3>Kit do sistema (Aldo Solar × Belenus)</h3>
+      <h3>Kit do sistema (Aldo Solar × Belenus × Fotus)</h3>
       {escolhida ? (
         <div className={`kit-atual${tecAtual?.modulo && tecAtual.inversor ? "" : " incompleto"}`}>
           <div>
@@ -209,7 +209,7 @@ function ListaKits({ lista, escolhida, onSelecionar, comparar, recomendado }: { 
   if (!lista.length)
     return (
       <p className="sub kits-vazio">
-        Nenhum kit da Aldo Solar ou da Belenus no catálogo ainda. Importe a tabela ou o print de kits em <a href="#catalogo">Catálogo e orçamento</a>; com a coluna
+        Nenhum kit da Aldo Solar, Belenus ou Fotus no catálogo ainda. Importe a tabela ou o print de kits em <a href="#catalogo">Catálogo e orçamento</a>; com a coluna
         &quot;Composição&quot; (ex.: 8x Módulo 585 W | 1x Inversor 5 kW) o conteúdo de cada kit aparece aqui.
       </p>
     );

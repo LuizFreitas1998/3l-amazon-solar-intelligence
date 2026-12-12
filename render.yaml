@@ -29,8 +29,14 @@ services:
         sync: false
       - key: BELENUS_API_URL
         sync: false
+      - key: FOTUS_USERNAME
+        sync: false
+      - key: FOTUS_PASSWORD
+        sync: false
+      - key: FOTUS_API_URL
+        sync: false
 
-  # Rotina diária: atualiza os catálogos da Aldo Solar e da Belenus às 06:00 de Manaus (10:00 UTC).
+  # Rotina diária: atualiza os catálogos da Aldo Solar, Belenus e Fotus às 06:00 de Manaus (10:00 UTC).
   # Sem API oficial configurada, registra "depende de API oficial" e não altera preços.
   - type: cron
     name: 3l-solar-catalogos-diario
@@ -55,6 +61,12 @@ services:
       - key: BELENUS_PASSWORD
         sync: false
       - key: BELENUS_API_URL
+        sync: false
+      - key: FOTUS_USERNAME
+        sync: false
+      - key: FOTUS_PASSWORD
+        sync: false
+      - key: FOTUS_API_URL
         sync: false
 
 databases:

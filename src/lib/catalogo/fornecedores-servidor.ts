@@ -1,8 +1,8 @@
 import "server-only";
 /**
- * Conectores de fornecedores (lado servidor): Aldo Solar e Belenus.
+ * Conectores de fornecedores (lado servidor): Aldo Solar, Belenus e Fotus.
  *
- * SITUAÇÃO: nenhum dos dois publica API para integradores. Cada conector só fica "pronto" quando houver
+ * SITUAÇÃO: nenhum deles publica API para integradores. Cada conector só fica "pronto" quando houver
  * um endpoint oficial (<PREFIXO>_API_URL) fornecido pelo fornecedor, além das credenciais. Sem isso ele
  * responde "depende de API oficial" e nada é simulado. Não há raspagem de páginas nem tentativa de
  * contornar login, CAPTCHA ou autenticação multifator.
@@ -15,6 +15,7 @@ import { converterLinhas, type ItemCatalogo } from "./index";
 export const FORNECEDORES_SERVIDOR = {
   aldo: { nome: "Aldo Solar", prefixo: "ALDO" },
   belenus: { nome: "Belenus", prefixo: "BELENUS" },
+  fotus: { nome: "Fotus", prefixo: "FOTUS" },
 } as const;
 export type IdFornecedor = keyof typeof FORNECEDORES_SERVIDOR;
 export const ehFornecedor = (v: string): v is IdFornecedor => v in FORNECEDORES_SERVIDOR;

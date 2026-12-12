@@ -1,4 +1,4 @@
-/** Comparação do custo do kit entre fornecedores (Aldo Solar × Belenus) para a aba Custos. */
+/** Comparação do custo do kit entre fornecedores (Aldo Solar × Belenus × Fotus) para a aba Custos. */
 import type { ItemCatalogo, OpcaoEquipamentos } from "./tipos";
 import { resumirOrcamento } from "./orcamento";
 import { normalizar } from "./importacao";
