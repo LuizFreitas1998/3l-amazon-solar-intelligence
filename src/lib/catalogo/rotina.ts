@@ -24,7 +24,7 @@ export interface ResultadoRotina {
 export async function atualizarFornecedor(id: IdFornecedor, origem: "rotina_diaria" | "manual", usuarioId: number | null = null): Promise<ResultadoRotina> {
   const nome = FORNECEDORES_SERVIDOR[id].nome;
   const est = estadoFornecedor(id);
-  const [c] = await db.insert(schema.catalogoConsultas).values({ fornecedor: nome, origem, status: "falha", usuarioId }).returning({ id: schema.catalogoConsultas.id });
+  const [c] = await db.insert(schema.catalogoConsultas).values({ fornecedor: nome, origem, status: "em_andamento", usuarioId }).returning({ id: schema.catalogoConsultas.id });
   const fechar = async (r: Omit<ResultadoRotina, "fornecedor" | "ultimaAtualizacaoComSucesso">, codigo?: string) => {
     await db
       .update(schema.catalogoConsultas)
@@ -42,16 +42,19 @@ export async function atualizarFornecedor(id: IdFornecedor, origem: "rotina_diar
   try {
     const r = await consultarFornecedor(id, () => randomUUID());
     const quando = new Date(r.consultadoEm);
-    for (const item of r.itens) {
-      const chave = chaveItem(item);
-      await db
-        .insert(schema.catalogoItens)
-        .values({ fornecedor: nome, chave, dados: item as never, preco: item.preco, consultadoEm: quando, consultaId: c.id })
-        .onConflictDoUpdate({ target: [schema.catalogoItens.fornecedor, schema.catalogoItens.chave], set: { dados: item as never, preco: item.preco, consultadoEm: quando, consultaId: c.id } });
-    }
+    // Tudo ou nada: uma falha no meio não deixa o catálogo com parte dos itens novos e parte antigos.
+    await db.transaction(async (tx) => {
+      for (const item of r.itens) {
+        const chave = chaveItem(item);
+        await tx
+          .insert(schema.catalogoItens)
+          .values({ fornecedor: nome, chave, dados: item as never, preco: item.preco, consultadoEm: quando, consultaId: c.id })
+          .onConflictDoUpdate({ target: [schema.catalogoItens.fornecedor, schema.catalogoItens.chave], set: { dados: item as never, preco: item.preco, consultadoEm: quando, consultaId: c.id } });
+      }
+    });
     return fechar({ status: "sucesso", itens: r.itens.length, mensagem: `${r.itens.length} ${r.itens.length === 1 ? "item atualizado" : "itens atualizados"}${r.ignoradas ? `, ${r.ignoradas} ignorados` : ""}.` });
   } catch (e) {
-    const err = e instanceof ErroFornecedor ? e : new ErroFornecedor(nome, "indisponivel", "Falha inesperada na consulta.");
+    const err = e instanceof ErroFornecedor ? e : new ErroFornecedor(nome, "indisponivel", "Falha inesperada ao gravar a consulta; o catálogo anterior foi mantido.");
     return fechar({ status: "falha", itens: 0, mensagem: err.message }, err.codigo);
   }
 }

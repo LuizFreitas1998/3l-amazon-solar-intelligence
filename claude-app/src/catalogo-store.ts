@@ -2,7 +2,7 @@
  * Dados do catálogo de fornecedor, das opções de equipamentos e da auditoria.
  * Coleções restritas a dono/editores (regra do banco: leitura e escrita "admin").
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ItemCatalogo, OpcaoEquipamentos } from "@/lib/catalogo";
 import { bancoClaude, meuId, novoId } from "./store";
 
@@ -156,16 +156,48 @@ export function catalogoVigente(lotes: Record<string, LoteCatalogo>): ItemCatalo
 }
 
 /** Situação da rotina diária por fornecedor: em dia se houve consulta depois do último horário programado. */
+export type EstadoRotina = "em_dia" | "aguardando" | "pendente";
+
+/**
+ * Situação da rotina diária por fornecedor, no horário local de quem usa:
+ * em_dia = há consulta de hoje; aguardando = ainda não deu o horário de hoje e já houve consulta antes;
+ * pendente = passou do horário sem consulta de hoje (ou nunca consultado).
+ * A data que vale é a da consulta no portal (consultadoEm), não a da importação.
+ */
 export function situacaoRotina(cfg: { ativa: boolean; horario: string; fornecedores: string[] } | undefined, lotes: Record<string, LoteCatalogo>, agoraMs: number) {
   if (!cfg?.ativa) return [];
   const [h, m] = (cfg.horario || "07:00").split(":").map(Number);
-  const marco = new Date(agoraMs);
-  marco.setHours(h || 0, m || 0, 0, 0);
-  if (marco.getTime() > agoraMs) marco.setDate(marco.getDate() - 1);
+  const inicioDia = new Date(agoraMs);
+  inicioDia.setHours(0, 0, 0, 0);
+  const horaHoje = new Date(agoraMs);
+  horaHoje.setHours(h || 0, m || 0, 0, 0);
   return cfg.fornecedores.map((f) => {
     const ultima = Object.values(lotes)
       .filter((l) => l.fornecedor === f)
       .reduce<string | undefined>((a, l) => (!a || l.consultadoEm > a ? l.consultadoEm : a), undefined);
-    return { fornecedor: f, ultima, emDia: !!ultima && Date.parse(ultima) >= marco.getTime(), desde: marco.toISOString() };
+    const hoje = !!ultima && Date.parse(ultima) >= inicioDia.getTime();
+    const estado: EstadoRotina = hoje ? "em_dia" : ultima && agoraMs < horaHoje.getTime() ? "aguardando" : "pendente";
+    return { fornecedor: f, ultima, estado, emDia: estado === "em_dia", pendente: estado === "pendente", desde: inicioDia.toISOString() };
   });
 }
+
+/** Relógio que avança a cada minuto, para a situação da rotina mudar sem recarregar a página. */
+export function useAgora(passoMs = 60_000) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), passoMs);
+    return () => clearInterval(t);
+  }, [passoMs]);
+  return agora;
+}
+
+/** Fornecedor cuja consulta o Painel pediu para abrir ao entrar em Catálogo e orçamento. */
+let consultaPedida: string | null = null;
+export const pedirConsulta = (f: string) => {
+  consultaPedida = f;
+};
+export const tomarConsultaPedida = () => {
+  const f = consultaPedida;
+  consultaPedida = null;
+  return f;
+};

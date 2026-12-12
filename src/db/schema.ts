@@ -180,7 +180,7 @@ export const catalogoConsultas = pgTable("catalogo_consultas", {
   id: serial("id").primaryKey(),
   fornecedor: text("fornecedor").notNull(), // "Aldo Solar" | "Belenus"
   origem: text("origem").notNull(), // rotina_diaria | manual
-  status: text("status").notNull(), // sucesso | falha | depende_de_api | nao_configurado
+  status: text("status").notNull(), // em_andamento | sucesso | falha | depende_de_api | nao_configurado
   codigo: text("codigo"), // credencial_invalida | acao_humana | indisponivel | limite | formato_alterado
   mensagem: text("mensagem"),
   itens: integer("itens").notNull().default(0),

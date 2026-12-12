@@ -38,7 +38,7 @@ services:
     region: virginia
     dockerfilePath: ./Dockerfile
     schedule: "0 10 * * *"
-    dockerCommand: npm run catalogo:atualizar
+    dockerCommand: sh -c "npx drizzle-kit migrate && npm run catalogo:atualizar"
     envVars:
       - key: DATABASE_URL
         fromDatabase:

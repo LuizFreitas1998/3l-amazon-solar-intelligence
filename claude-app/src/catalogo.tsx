@@ -26,7 +26,7 @@ import {
   type Sugestao,
 } from "@/lib/catalogo";
 import { useEstado, salvar, salvarConfig, novoId, meuId, nomesUsuarios, lerContaIA, temIA, baixar, temDownloads } from "./store";
-import { useCatalogo, situacaoRotina, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
+import { useCatalogo, situacaoRotina, useAgora, pedirConsulta, tomarConsultaPedida, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
 import { S, T, Kpi, Aviso, Selo, moeda, num, useToast, Confirmar } from "./ui";
 
 const DICA_FORNECEDOR: Record<string, string> = {
@@ -116,9 +116,10 @@ export function PaginaCatalogo() {
     if (st.verCustos) iniciarCatalogo();
   }, [st.verCustos]);
   const itens = useMemo(() => catalogoVigente(cat.lotes), [cat.lotes]);
-  const [painel, setPainel] = useState<"" | "consulta">("");
-  const [fornConsulta, setFornConsulta] = useState<string>(FORNECEDORES[0]);
-  const [abertoEm] = useState(() => Date.now());
+  const [pedida] = useState(() => tomarConsultaPedida());
+  const [painel, setPainel] = useState<"" | "consulta">(pedida ? "consulta" : "");
+  const [fornConsulta, setFornConsulta] = useState<string>(pedida ?? FORNECEDORES[0]);
+  const abertoEm = useAgora();
   const [opId, setOpId] = useState("");
   const [comparar, setComparar] = useState<string[]>([]);
   const opcoes = Object.values(cat.opcoes).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
@@ -193,7 +194,7 @@ export function PaginaCatalogo() {
           </Aviso>
         ))}
       <Rotina
-        abertoEm={abertoEm}
+        agoraMs={abertoEm}
         onAtualizar={(f) => {
           setFornConsulta(f);
           setPainel("consulta");
@@ -215,13 +216,13 @@ export function PaginaCatalogo() {
 
 export const ROTINA_PADRAO = { ativa: true, horario: "07:00", fornecedores: [...FORNECEDORES] as string[] };
 
-function Rotina({ abertoEm, onAtualizar, toast }: { abertoEm: number; onAtualizar: (f: string) => void; toast: Toast }) {
+function Rotina({ agoraMs, onAtualizar, toast }: { agoraMs: number; onAtualizar: (f: string) => void; toast: Toast }) {
   const st = useEstado();
   const cat = useCatalogo();
   const cfg = st.rotinaCatalogo ?? ROTINA_PADRAO;
   const [editar, setEditar] = useState(false);
   const [rasc, setRasc] = useState(cfg);
-  const sit = situacaoRotina(cfg, cat.lotes, abertoEm);
+  const sit = situacaoRotina(cfg, cat.lotes, agoraMs);
   async function gravar() {
     try {
       await salvarConfig("rotinaCatalogo", { ...rasc, atualizadoEm: agora() });
@@ -247,12 +248,15 @@ function Rotina({ abertoEm, onAtualizar, toast }: { abertoEm: number; onAtualiza
       ) : (
         <>
           <p className="sub">
-            Todo dia às {cfg.horario}: {cfg.fornecedores.join(" e ")}. Quando a atualização do dia está pendente, o Painel avisa.
+            Todo dia a partir das {cfg.horario}: {cfg.fornecedores.join(" e ")}. Vale a consulta feita no dia (data e hora da consulta no portal). Se passar do horário sem a consulta do dia, o Painel avisa.
           </p>
           <ul className="rotina-lista">
             {sit.map((x) => (
               <li key={x.fornecedor}>
-                <Selo cor={x.emDia ? "verde" : "amarelo"}>{x.emDia ? "em dia" : "pendente"}</Selo> <b>{x.fornecedor}</b>{" "}
+                <Selo cor={x.estado === "em_dia" ? "verde" : x.estado === "aguardando" ? "cinza" : "amarelo"}>
+                  {x.estado === "em_dia" ? "em dia" : x.estado === "aguardando" ? `hoje às ${cfg.horario}` : "pendente"}
+                </Selo>{" "}
+                <b>{x.fornecedor}</b>{" "}
                 <small className="sub">{x.ultima ? `última consulta ${dataHora(x.ultima)}` : "nunca consultado"}</small>
                 {!x.emDia && st.podeEscrever && (
                   <button className="link" onClick={() => onAtualizar(x.fornecedor)}>
@@ -303,17 +307,19 @@ function Rotina({ abertoEm, onAtualizar, toast }: { abertoEm: number; onAtualiza
 export function AvisoRotina() {
   const st = useEstado();
   const cat = useCatalogo();
-  const [agoraMs] = useState(() => Date.now());
+  const agoraMs = useAgora();
   useEffect(() => {
     if (st.verCustos) iniciarCatalogo();
   }, [st.verCustos]);
   if (!st.verCustos || cat.status !== "ok") return null;
-  const pend = situacaoRotina(st.rotinaCatalogo ?? ROTINA_PADRAO, cat.lotes, agoraMs).filter((x) => !x.emDia);
+  const pend = situacaoRotina(st.rotinaCatalogo ?? ROTINA_PADRAO, cat.lotes, agoraMs).filter((x) => x.pendente);
   if (!pend.length) return null;
   return (
     <Aviso tipo="alerta">
       Atualização diária do catálogo pendente: {pend.map((x) => `${x.fornecedor} (${x.ultima ? `última em ${dataHora(x.ultima)}` : "nunca consultado"})`).join("; ")}.{" "}
-      <a href="#catalogo">Atualizar agora</a>
+      <a href="#catalogo" onClick={() => pedirConsulta(pend[0].fornecedor)}>
+        Atualizar agora
+      </a>
     </Aviso>
   );
 }
