@@ -1,0 +1,78 @@
+import { estadoInicial, calcularProposta, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
+import { CONFIG_COMERCIAL_PADRAO, PREMISSAS_PADRAO } from "@/lib/domain";
+import { parametrosCustosVazios } from "@/lib/engine/bom";
+import { calcularComissao } from "@/lib/engine/commissions";
+import { lerEstado, novoId, type Proposta, type ResumoProposta, type ConfigComercial } from "./store";
+
+export const STATUS: Record<string, { nome: string; cor: string }> = {
+  rascunho: { nome: "Rascunho", cor: "cinza" },
+  enviada: { nome: "Enviada", cor: "azul" },
+  negociacao: { nome: "Em negociação", cor: "amarelo" },
+  aguardando_aprovacao: { nome: "Aguardando aprovação de margem", cor: "laranja" },
+  aprovada: { nome: "Venda aprovada", cor: "verde" },
+  perdida: { nome: "Perdida", cor: "vermelho" },
+};
+
+export const comercialAtual = (): ConfigComercial => lerEstado().comercial ?? structuredClone(CONFIG_COMERCIAL_PADRAO);
+export const premissasAtuais = () => lerEstado().premissas ?? { ...PREMISSAS_PADRAO };
+
+export function resumir(r: ResultadoProposta): ResumoProposta {
+  return {
+    kwp: r.kwp,
+    geracaoAnual: r.geracaoAnual,
+    preco: r.precificacao?.precoFinal ?? null,
+    payback: r.viabilidade?.paybackSimples ?? null,
+    tir: r.viabilidade?.tir ?? null,
+    economiaAno1: r.viabilidade?.economiaAno1 ?? null,
+    margemLiquida: r.precificacao?.dre.margemLiquida ?? null,
+    pendencias: r.erros.length,
+  };
+}
+
+export function proximoCodigo(): string {
+  const ano = new Date().getFullYear();
+  let n = 0;
+  for (const p of Object.values(lerEstado().propostas)) {
+    const m = /^3L-(\d{4})-(\d+)/.exec(p.codigo);
+    if (m && Number(m[1]) === ano) n = Math.max(n, Number(m[2]));
+  }
+  return `3L-${ano}-${String(n + 1).padStart(4, "0")}`;
+}
+
+export function novaProposta(clienteId: string, tipo: "on_grid" | "off_grid"): Proposta {
+  const st = lerEstado();
+  const ano = new Date().getFullYear() + 1;
+  const e = estadoInicial(tipo, ano);
+  const c = comercialAtual();
+  e.comercial = { percentuais: c.percentuais, parcelaServicos: c.parcelaServicos, margemDesejada: c.margemDesejada, margemMinima: c.margemMinima, contingencia: c.contingencia, comissoesFixas: 0, precoNegociado: null };
+  e.premissas = { ...premissasAtuais() };
+  e.parametrosCustos = st.custos ? { ...parametrosCustosVazios(), ...st.custos.valores } : parametrosCustosVazios();
+  const agora = new Date().toISOString();
+  const cli = st.clientes[clienteId];
+  return {
+    id: novoId(),
+    codigo: proximoCodigo(),
+    clienteId,
+    titulo: `Sistema ${tipo === "on_grid" ? "On Grid" : "Off Grid"}${cli ? ` · ${cli.nome}` : ""}`,
+    estado: e,
+    resumo: resumir(calcularProposta(e)),
+    statusComercial: "rascunho",
+    condicoes: "",
+    validadeDias: 15,
+    observacoes: "",
+    criadoEm: agora,
+    atualizadoEm: agora,
+    versao: 1,
+  };
+}
+
+export function comissaoPrevista(e: EstadoProposta, r: ResultadoProposta) {
+  if (!r.precificacao) return [];
+  return comercialAtual().regrasComissao.map((regra) => ({ regra, ...calcularComissao(regra, r.precificacao!.dre, e.comercial.parcelaServicos) }));
+}
+
+/** Tarifa com tributos por dentro: (TE + TUSD) / (1 − ICMS − PIS − COFINS). */
+export function tarifaComTributos(te: number, tusd: number, icms: number, pis: number, cofins: number) {
+  const div = 1 - icms - pis - cofins;
+  return div > 0 ? (te + tusd) / div : NaN;
+}

@@ -1,0 +1,7 @@
+{
+  "name": "3l-solar-claude",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "jspdf": "^4.2.1", "jspdf-autotable": "^5.0.9" }
+}

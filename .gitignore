@@ -42,3 +42,7 @@ yarn-error.log*
 next-env.d.ts
 storage/
 pacotes-offline/
+
+# versão Claude (artefato)
+/claude-app/node_modules
+/claude-app/dist

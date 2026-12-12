@@ -36,3 +36,10 @@ Next.js 16 (App Router, Server Actions) · TypeScript · Tailwind CSS 4 · Postg
 - Todo cálculo técnico e financeiro roda num **motor determinístico** (`src/lib/engine`), testado contra uma implementação de referência independente em Python. A IA nunca calcula: apenas transcreve a fatura, sempre com validação humana.
 - **Integrações externas não são simuladas.** As que dependem de credencial aparecem como “depende de credencial” (ver Configurações).
 - **Dados demonstrativos são fictícios** e marcados como tal na interface, no dashboard e no PDF.
+
+## Versão dentro do Claude
+
+A pasta `claude-app/` gera uma versão página única da plataforma que roda como artefato no Claude
+(dados salvos no próprio Claude, leitura de conta pela IA do Claude, PDFs gerados no navegador).
+Usa o mesmo motor de cálculo de `src/lib`. Para gerar: `cd claude-app && npm install && npm run build`
+(resultado em `claude-app/dist/index.html`).
