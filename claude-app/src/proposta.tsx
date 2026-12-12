@@ -199,6 +199,16 @@ function Resumo({ e, res, verCustos, irPara }: { e: EstadoProposta; res: Resulta
       ) : (
         <p className="okline">Cálculo completo, sem pendências.</p>
       )}
+      {(res.avisos?.length ?? 0) > 0 && (
+        <div className="avisos-conf">
+          <b>Confira</b>
+          <ul>
+            {res.avisos!.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <button className="sec" onClick={() => irPara("resultado")}>
         Ver resultado detalhado
       </button>

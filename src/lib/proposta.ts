@@ -151,6 +151,8 @@ export interface ResultadoProposta {
   precificacao?: PrecificacaoResult;
   viabilidade?: ViabilidadeResult;
   erros: string[];
+  /** Avisos de conferência (não impedem o cálculo): resultado incomum que vale revisar. */
+  avisos?: string[];
 }
 
 export function estadoInicial(tipo: TipoSistema, anoInicio: number, telhado?: TipoTelhado): EstadoProposta {
@@ -454,5 +456,25 @@ export function calcularProposta(e: EstadoProposta, opcoes: { somenteTecnico?: b
       }),
     );
   }
+  out.avisos = avisosDeConferencia(e, out);
   return out;
+}
+
+/** Sinais de que algum dado de entrada pode estar errado (o cálculo segue; quem decide é o usuário). */
+function avisosDeConferencia(e: EstadoProposta, r: ResultadoProposta): string[] {
+  const a: string[] = [];
+  const br = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (e.tipo !== "off_grid") {
+    const consumo = e.consumoMensal.reduce((x, y) => x + y, 0);
+    if (consumo > 0 && r.geracaoAnual > 1.3 * consumo)
+      a.push(`A geração (${br(r.geracaoAnual)} kWh/ano) é ${br((r.geracaoAnual / consumo) * 100)} % do consumo (${br(consumo)} kWh/ano): o excedente vira crédito que pode não ser aproveitado. Confira o kit e o consumo.`);
+    if (e.onGrid.tarifaKwh > 0 && e.onGrid.tarifaKwh < 0.4)
+      a.push(`Tarifa de R$ ${br(e.onGrid.tarifaKwh, 4)}/kWh parece baixa para a tarifa com tributos. Confira na aba Dados e consumo.`);
+    if (e.onGrid.fioBKwh > 0 && e.onGrid.fioBKwh >= e.onGrid.tarifaKwh)
+      a.push("A TUSD Fio B está igual ou maior que a tarifa: confira os dois valores na aba Dados e consumo.");
+  }
+  const v = r.viabilidade;
+  if (v && (v.paybackSimples === null || (v.tir !== null && v.tir < 0)))
+    a.push(`O investimento não se paga em ${e.premissas.horizonteAnos} anos (economia no 1º ano de R$ ${br(v.economiaAno1, 2)}). Confira tarifa, consumo e kit.`);
+  return a;
 }

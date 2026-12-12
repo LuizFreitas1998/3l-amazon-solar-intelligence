@@ -235,3 +235,10 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .kit-sugerido{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;padding:10px 12px;border-radius:10px;background:light-dark(#fdf0e8,#2a1c12);font-size:14px}
 .kit-preco small{display:block;font-weight:500;font-size:12.5px;color:var(--sub);text-align:end}
 .resumo-preco{margin-top:18px}.resumo-preco th{text-align:start;font-weight:600}.resumo-preco .num-d{text-align:end;white-space:nowrap;font-weight:700}
+/* resultado ao vivo: uma linha por indicador, sem quebrar valores */
+.resumo .kpis2{grid-template-columns:1fr;gap:6px}
+.resumo .kpi{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:10px;padding:9px 12px}
+.resumo .kpi b{white-space:nowrap;overflow-wrap:normal;font-size:17px}
+.resumo .kpi small{flex-basis:100%;text-align:end;line-height:1.3}
+.avisos-conf{background:light-dark(#fdf0e8,#2a1c12);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.avisos-conf ul{margin:4px 0 0;padding-inline-start:18px}
