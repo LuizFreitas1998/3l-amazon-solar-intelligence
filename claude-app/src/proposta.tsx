@@ -167,7 +167,7 @@ function Resumo({ e, res, verCustos, irPara }: { e: EstadoProposta; res: Resulta
       <div className="kpis2">
         <Kpi rotulo="Potência" valor={`${num(res.kwp)} kWp`} sub={res.estimativa ? "estimada pelo consumo" : undefined} />
         <Kpi rotulo="Geração anual" valor={`${int(res.geracaoAnual)} kWh`} sub={res.geracaoAnual > 0 ? `média ${int(res.geracaoAnual / 12)} kWh/mês` : undefined} />
-        <Kpi rotulo="Preço final" valor={moeda(p?.precoFinal)} destaque />
+        <Kpi rotulo="Preço final" valor={moeda(p?.precoFinal)} sub={p?.precoPorKwp ? `${moeda(p.precoPorKwp)}/kWp` : undefined} destaque />
         <Kpi rotulo="Payback" valor={v ? anos(v.paybackSimples) : "—"} />
         <Kpi rotulo="TIR" valor={pct(v?.tir)} />
         <Kpi rotulo="Economia no 1º ano" valor={moeda(v?.economiaAno1)} />

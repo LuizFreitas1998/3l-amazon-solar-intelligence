@@ -241,7 +241,7 @@ function ListaKits({ lista, escolhida, onSelecionar, comparar, recomendado }: { 
               <th>Kit</th>
               <th>kWp</th>
               <th>Preço de custo</th>
-              <th>R$/Wp</th>
+              <th>R$/kWp</th>
               <th>Diferença p/ o menor</th>
             </tr>
           </thead>
@@ -252,7 +252,7 @@ function ListaKits({ lista, escolhida, onSelecionar, comparar, recomendado }: { 
                 <td>{k.nome}{k.foraDaFaixa ? ` (${k.foraDaFaixa} do dimensionado)` : ""}</td>
                 <td>{k.kwp ? fmt(k.kwp) : "—"}</td>
                 <td>{moeda(k.valor)}</td>
-                <td>{k.kwp ? `R$ ${fmt(k.valor! / (k.kwp * 1000))}` : "—"}</td>
+                <td>{k.kwp ? moeda(k.valor! / k.kwp) : "—"}</td>
                 <td>{base === null || k.foraDaFaixa ? "—" : k.valor === base ? <b>menor preço</b> : `+${moeda(k.valor! - base)} (+${fmt(((k.valor! - base) / base) * 100, 1)} %)`}</td>
               </tr>
             ))}
@@ -279,7 +279,10 @@ function ListaKits({ lista, escolhida, onSelecionar, comparar, recomendado }: { 
                   {k.valor !== null && !k.precoConfirmado && " · preço não confirmado"}
                 </small>
               </div>
-              <div className="kit-preco">{k.valor === null ? <span className="nao-inf">sem preço</span> : moeda(k.valor)}</div>
+              <div className="kit-preco">
+                {k.valor === null ? <span className="nao-inf">sem preço</span> : moeda(k.valor)}
+                {k.valor !== null && k.kwp ? <small>{moeda(k.valor / k.kwp)}/kWp</small> : null}
+              </div>
               <div className="kit-acoes">
                 <button className="link" aria-expanded={ab} onClick={() => setAberto(ab ? null : k.chave)}>
                   {ab ? "Ocultar conteúdo" : `Ver conteúdo (${k.itens.length})`}

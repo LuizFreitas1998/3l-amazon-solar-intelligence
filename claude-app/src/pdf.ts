@@ -211,6 +211,7 @@ export async function gerarPdf(tipo: "comercial" | "gerencial", p: Proposta, r: 
   ]);
   if (v) {
     tabela(null, [
+      ...(pr.precoPorKwp ? [["Valor por kWp instalado", `${moeda(pr.precoPorKwp)}/kWp`] as [string, string]] : []),
       [`Economia acumulada em ${e.premissas.horizonteAnos} anos`, moeda(v.economiaAcumulada)],
       ["Valor presente líquido (VPL)", `${moeda(v.vpl)} (taxa de ${pct(e.premissas.tma)} a.a.)`],
       ["Custo nivelado da energia (LCOE)", `R$ ${num(v.lcoe, 3)}/kWh`],
