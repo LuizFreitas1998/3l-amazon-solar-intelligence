@@ -6,8 +6,8 @@
  * mas quem não recebeu o link do Claude nem chega a esta tela.
  */
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { dbPronto, definirPapel, ehAdminClaude, useEstado, type PapelApp } from "./store";
-import { Aviso, dataBR, useToast, Confirmar } from "./ui";
+import { dbPronto, definirPapel, ehAdminClaude, meuId, useEstado, type PapelApp } from "./store";
+import { Aviso, useToast, Confirmar } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -19,8 +19,12 @@ export interface UsuarioApp {
   sal: string;
   hash: string;
   iteracoes: number;
-  /** Aumenta a cada troca de senha: derruba sessões abertas com a senha antiga. */
+  /** Aumenta a cada senha definida pelo administrador: derruba sessões e senhas pessoais antigas. */
   versaoSenha: number;
+  /** Senha gerada pelo administrador, que o usuário deve trocar no primeiro acesso. */
+  temporaria?: boolean;
+  /** Quando o usuário trocou a temporária (a temporária deixa de valer). */
+  trocadaEm?: string;
   criadoEm: string;
   atualizadoEm: string;
 }
@@ -76,21 +80,48 @@ export function validarSenha(s: string): string | null {
   return null;
 }
 
+/** Senha que o próprio usuário escolheu (em senhas/<id da conta Claude>, que só ele e o administrador leem). */
+export interface SenhaPessoal {
+  sal: string;
+  hash: string;
+  iteracoes: number;
+  /** versaoSenha do usuário quando a troca foi feita: se o administrador redefinir, ela deixa de valer. */
+  versaoBase: number;
+  atualizadoEm: string;
+}
+type Pessoais = Record<string, SenhaPessoal>; // por e-mail
+
+/** Senha temporária: 10 caracteres sem ambíguos (0/O, 1/l/I), com letras e números. */
+export function gerarSenhaTemporaria(): string {
+  const L = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+  const D = "23456789";
+  const todos = L + D;
+  for (;;) {
+    const a = crypto.getRandomValues(new Uint32Array(10));
+    const t = Array.from(a, (n) => todos[n % todos.length]).join("");
+    if (/[A-Za-z]/.test(t) && /\d/.test(t)) return t;
+  }
+}
+
 /* ---------- estado: usuários (do banco) e sessão (da aba) ---------- */
 
 interface Sessao {
   login: string;
   versaoSenha: number;
   expira: number;
+  /** Entrou com a senha temporária: precisa trocar antes de usar. */
+  trocar?: boolean;
 }
 interface EstadoAcesso {
   carregado: boolean;
   semBanco: boolean;
   erro?: string;
   usuarios: Record<string, UsuarioApp>;
+  /** Senhas pessoais desta conta Claude (null enquanto carrega). */
+  pessoais: Pessoais | null;
   sessao: Sessao | null;
 }
-let ea: EstadoAcesso = { carregado: false, semBanco: false, usuarios: {}, sessao: lerSessao() };
+let ea: EstadoAcesso = { carregado: false, semBanco: false, usuarios: {}, pessoais: null, sessao: lerSessao() };
 const ouv = new Set<() => void>();
 function mudarA(p: Partial<EstadoAcesso>) {
   ea = { ...ea, ...p };
@@ -159,6 +190,14 @@ export async function iniciarAcesso() {
     },
     (e: any) => mudarA({ carregado: true, erro: `Não foi possível ler os usuários (${e?.code ?? "erro"}).` }),
   );
+  const id = await meuId();
+  db.doc(`senhas/${id}`).onSnapshot(
+    (snap: any) => {
+      if (snap.metadata?.fromCache && !snap.exists) return;
+      mudarA({ pessoais: snap.exists ? (structuredClone(snap.data()?.porEmail ?? {}) as Pessoais) : {} });
+    },
+    () => mudarA({ pessoais: {} }),
+  );
   // Fecha a sessão quando o prazo acaba, mesmo sem clicar em nada.
   setInterval(() => {
     if (ea.sessao && ea.sessao.expira <= Date.now()) sair();
@@ -180,15 +219,58 @@ export async function entrar(loginBruto: string, senha: string) {
   const f = falhas[login];
   if (f && f.ate > Date.now()) throw new Error(`Muitas tentativas. Aguarde ${Math.ceil((f.ate - Date.now()) / 1000)} s.`);
   const u = ea.usuarios[login];
+  const p = u ? pessoalValida(u) : null;
+  // Senha pessoal (trocada pelo usuário) tem prioridade; senão, a definida pelo administrador.
+  const ref = p ?? (u && u.hash ? u : null);
   // Calcula o hash mesmo quando o usuário não existe, para responder no mesmo tempo.
-  const ok = u ? await conferirSenha(u, senha) : (await derivar(senha, new Uint8Array(16), ITERACOES), false);
+  const ok = ref ? iguais(await derivar(senha, deB64(ref.sal), ref.iteracoes), ref.hash) : (await derivar(senha, new Uint8Array(16), ITERACOES), false);
   if (!ok || !u?.ativo) {
     const n = (f?.n ?? 0) + 1;
     falhas[login] = { n, ate: n >= 5 ? Date.now() + Math.min(300, 15 * 2 ** (n - 5)) * 1000 : 0 };
     throw new Error(u && !u.ativo && ok ? "Este usuário está desativado. Fale com o administrador." : "E-mail ou senha incorretos.");
   }
   delete falhas[login];
-  const s: Sessao = { login, versaoSenha: u.versaoSenha, expira: Date.now() + DURACAO_MS };
+  const s: Sessao = { login, versaoSenha: u.versaoSenha, expira: Date.now() + DURACAO_MS, trocar: !p && !!u.temporaria };
+  gravarSessao(s);
+  mudarA({ sessao: s });
+}
+
+function pessoalValida(u: UsuarioApp): SenhaPessoal | null {
+  const p = ea.pessoais?.[u.login];
+  return p && p.versaoBase === u.versaoSenha ? p : null;
+}
+
+/** O próprio usuário define a senha dele (grava em senhas/<sua conta Claude>). */
+export async function trocarMinhaSenha(atual: string | null, nova: string) {
+  const u = usuarioAtual();
+  if (!u || !db) throw new Error("Entre de novo para trocar a senha.");
+  const es = validarSenha(nova);
+  if (es) throw new Error(es);
+  if (atual != null) {
+    const ref = pessoalValida(u) ?? u;
+    if (!iguais(await derivar(atual, deB64(ref.sal), ref.iteracoes), ref.hash)) throw new Error("A senha atual não confere.");
+  }
+  const h = await novaSenhaHash(nova);
+  if (u.hash && iguais(await derivar(nova, deB64(u.sal), u.iteracoes), u.hash)) throw new Error("Escolha uma senha diferente da temporária.");
+  const id = await meuId();
+  const reg: SenhaPessoal = { ...h, versaoBase: u.versaoSenha, atualizadoEm: new Date().toISOString() };
+  const porEmail = { ...(ea.pessoais ?? {}), [u.login]: reg };
+  try {
+    await db.doc(`senhas/${id}`).set({ porEmail });
+  } catch (e: any) {
+    if (e?.code === "invalid_argument" || e?.code === "permission_denied")
+      throw new Error("Sua conta no Claude tem acesso só de leitura a esta plataforma, então a senha não pode ser trocada aqui. Peça ao administrador para liberar acesso de Colaborador.");
+    throw new Error(`Não foi possível salvar a senha (${e?.code ?? e?.message ?? "erro"}).`);
+  }
+  const s = { ...ea.sessao!, trocar: false };
+  gravarSessao(s);
+  mudarA({ pessoais: porEmail, sessao: s });
+}
+
+/** Deixa entrar com a temporária quando a conta Claude não pode gravar a senha nova. */
+export function seguirSemTrocar() {
+  if (!ea.sessao) return;
+  const s = { ...ea.sessao, trocar: false };
   gravarSessao(s);
   mudarA({ sessao: s });
 }
@@ -199,7 +281,7 @@ function falhaGravar(e: any): never {
   throw new Error(`Não foi possível salvar o usuário (${e?.code ?? e?.message ?? "erro"}).`);
 }
 
-export async function salvarUsuario(dados: { login: string; nome: string; papel: PapelApp; ativo: boolean; senha?: string }, novo: boolean) {
+export async function salvarUsuario(dados: { login: string; nome: string; papel: PapelApp; ativo: boolean; senha?: string; temporaria?: boolean }, novo: boolean) {
   if (!db) throw new Error("Abra a plataforma no Claude para cadastrar usuários.");
   const login = normalizarLogin(dados.login);
   const el = validarLogin(login);
@@ -217,7 +299,7 @@ export async function salvarUsuario(dados: { login: string; nome: string; papel:
   if (!admins.length && (dados.papel !== "admin" || !dados.ativo)) throw new Error("Mantenha pelo menos um administrador ativo.");
   const agora = new Date().toISOString();
   const senha = dados.senha ? await novaSenhaHash(dados.senha) : null;
-  const doc: Omit<UsuarioApp, "login"> = {
+  const doc: Omit<UsuarioApp, "login"> & { trocadaEm?: string } = {
     nome: dados.nome.trim(),
     papel: dados.papel,
     ativo: dados.ativo,
@@ -225,6 +307,8 @@ export async function salvarUsuario(dados: { login: string; nome: string; papel:
     hash: senha?.hash ?? atual!.hash,
     iteracoes: senha?.iteracoes ?? atual!.iteracoes,
     versaoSenha: senha ? (atual?.versaoSenha ?? 0) + 1 : atual!.versaoSenha,
+    temporaria: senha ? !!dados.temporaria : !!atual!.temporaria,
+    ...(senha ? {} : atual!.trocadaEm ? { trocadaEm: atual!.trocadaEm } : {}),
     criadoEm: atual?.criadoEm ?? agora,
     atualizadoEm: agora,
   };
@@ -251,6 +335,14 @@ export async function excluirUsuario(login: string) {
   } catch (e) {
     falhaGravar(e);
   }
+}
+
+/** Depois que o usuário criou a senha dele, a temporária deixa de valer para qualquer conta. */
+async function invalidarTemporaria(u: UsuarioApp, quando: string) {
+  if (!db) return;
+  const { login, ...resto } = u;
+  void login;
+  await db.doc(`usuarios/${u.login}`).set({ ...resto, sal: "", hash: "", temporaria: false, trocadaEm: quando });
 }
 
 /* ---------- telas ---------- */
@@ -392,6 +484,58 @@ function TelaPrimeiroAdmin() {
   );
 }
 
+/** Troca de senha: obrigatória depois da temporária, ou pelo link "Trocar senha". */
+function FormTrocarSenha({ pedirAtual, aoConcluir, aoCancelar }: { pedirAtual: boolean; aoConcluir: () => void; aoCancelar?: () => void }) {
+  const [atual, setAtual] = useState("");
+  const [nova, setNova] = useState("");
+  const [nova2, setNova2] = useState("");
+  const [erro, setErro] = useState("");
+  const [semPermissao, setSemPermissao] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const enviar = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setErro("");
+    if (nova !== nova2) return setErro("As senhas novas não conferem.");
+    setOcupado(true);
+    try {
+      await trocarMinhaSenha(pedirAtual ? atual : null, nova);
+      aoConcluir();
+    } catch (e) {
+      const m = (e as Error).message;
+      setErro(m);
+      setSemPermissao(m.includes("só de leitura"));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <form onSubmit={enviar} className="login-campos">
+      {pedirAtual && <CampoSenha id="ts-atual" rotulo="Senha atual" valor={atual} onChange={setAtual} auto="current-password" />}
+      <CampoSenha id="ts-nova" rotulo="Nova senha" valor={nova} onChange={setNova} auto="new-password" />
+      <CampoSenha id="ts-nova2" rotulo="Repita a nova senha" valor={nova2} onChange={setNova2} auto="new-password" />
+      <p className="sub">Pelo menos 8 caracteres, com letras e números. Só você vai saber esta senha.</p>
+      {erro && (
+        <p className="login-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      <button type="submit" disabled={ocupado || !nova || !nova2 || (pedirAtual && !atual)}>
+        {ocupado ? "Salvando…" : "Salvar nova senha"}
+      </button>
+      {semPermissao && !pedirAtual && (
+        <button type="button" className="sec" onClick={seguirSemTrocar}>
+          Continuar com a senha temporária
+        </button>
+      )}
+      {aoCancelar && (
+        <button type="button" className="sec" onClick={aoCancelar}>
+          Cancelar
+        </button>
+      )}
+    </form>
+  );
+}
+
 /** Mostra a tela de entrada até haver um usuário válido; depois, o app. */
 export function PortaoAcesso({ children }: { children: ReactNode }) {
   const a = useAcesso();
@@ -399,12 +543,6 @@ export function PortaoAcesso({ children }: { children: ReactNode }) {
   useEffect(() => {
     sincronizarPapel();
   }, [a]);
-  if (!a.carregado)
-    return (
-      <Moldura titulo="Carregando…">
-        <p className="sub">Conectando ao armazenamento do Claude.</p>
-      </Moldura>
-    );
   if (a.semBanco)
     return (
       <Moldura titulo="Abra no Claude">
@@ -417,39 +555,127 @@ export function PortaoAcesso({ children }: { children: ReactNode }) {
         <Aviso tipo="erro">{a.erro}</Aviso>
       </Moldura>
     );
+  if (!a.carregado || a.pessoais === null)
+    return (
+      <Moldura titulo="Carregando…">
+        <p className="sub">Conectando ao armazenamento do Claude.</p>
+      </Moldura>
+    );
   if (!Object.keys(a.usuarios).length) {
     if (ehAdminClaude()) return <TelaPrimeiroAdmin />;
     return (
       <Moldura titulo="Acesso ainda não liberado">
-        <p className="sub">O administrador ainda não cadastrou os usuários desta plataforma. Peça a ele o seu usuário e senha.</p>
+        <p className="sub">O administrador ainda não cadastrou os usuários desta plataforma. Peça a ele o seu acesso.</p>
       </Moldura>
     );
   }
-  if (!usuarioAtual(a)) return <TelaEntrar />;
+  const u = usuarioAtual(a);
+  if (!u) return <TelaEntrar />;
+  if (a.sessao?.trocar)
+    return (
+      <Moldura titulo="Crie a sua senha" sub={`Olá, ${u.nome}. Você entrou com uma senha temporária. Escolha agora a sua senha pessoal para continuar.`}>
+        <FormTrocarSenha pedirAtual={false} aoConcluir={() => {}} />
+        <p className="sub">
+          <button type="button" className="link" onClick={sair}>
+            Sair
+          </button>
+        </p>
+      </Moldura>
+    );
   return <>{children}</>;
 }
 
-/** Nome, papel e botão Sair na barra lateral. */
+/** Nome, papel, Trocar senha e Sair na barra lateral. */
 export function CartaoUsuario() {
   const a = useAcesso();
+  const toast = useToast();
+  const [trocar, setTrocar] = useState(false);
   const u = usuarioAtual(a);
   if (!u) return null;
   return (
     <div className="usuario-lat">
+      {toast.el}
       <div>
         <b>{u.nome}</b>
         <span>{nomePapel(u.papel)}</span>
+        <button className="link mini" onClick={() => setTrocar(true)}>
+          Trocar senha
+        </button>
       </div>
       <button className="sec claro" onClick={sair}>
         Sair
       </button>
+      {trocar && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Trocar senha">
+          <div className="caixa">
+            <h2>Trocar senha</h2>
+            <FormTrocarSenha
+              pedirAtual
+              aoConcluir={() => {
+                setTrocar(false);
+                toast.ok("Senha alterada.");
+              }}
+              aoCancelar={() => setTrocar(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /* ---------- cadastro de usuários (Configurações, só administrador) ---------- */
 
-type Form = { login: string; nome: string; papel: PapelApp; ativo: boolean; senha: string; novo: boolean };
+type Form = { login: string; nome: string; papel: PapelApp; ativo: boolean; novo: boolean };
+
+function mensagemAcesso(nome: string, email: string, senha: string) {
+  const link = "https://claude.ai/artifact/Pg9e3YLhY8TSaShwSJ6JvQ";
+  return {
+    assunto: "Seu acesso à plataforma 3L Amazon Solar Intelligence",
+    corpo: `Olá, ${nome}.\n\nSeu acesso à plataforma 3L Amazon Solar Intelligence foi criado.\n\nEndereço: ${link}\nUsuário: ${email}\nSenha temporária: ${senha}\n\nNo primeiro acesso a plataforma vai pedir que você crie a sua própria senha. Não compartilhe esta mensagem.`,
+  };
+}
+
+function SenhaGerada({ nome, email, senha, onFechar }: { nome: string; email: string; senha: string; onFechar: () => void }) {
+  const m = mensagemAcesso(nome, email, senha);
+  const [copiado, setCopiado] = useState("");
+  const copiar = async (t: string, o: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      setCopiado(o);
+    } catch {
+      setCopiado("erro");
+    }
+  };
+  const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(m.assunto)}&body=${encodeURIComponent(m.corpo)}`;
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Senha temporária">
+      <div className="caixa">
+        <h2>Senha temporária de {nome}</h2>
+        <p className="sub">Envie ao usuário. Ela aparece só agora; no primeiro acesso ele cria a própria senha e a temporária deixa de valer.</p>
+        <p className="senha-temp">
+          <code>{senha}</code>
+        </p>
+        <textarea readOnly rows={8} value={m.corpo} aria-label="Mensagem para o usuário" onFocus={(e) => e.currentTarget.select()} />
+        {copiado === "erro" && <p className="sub">Não deu para copiar automaticamente: selecione o texto acima e copie.</p>}
+        <div className="acoes">
+          <a className="botao" href={mailto} target="_blank" rel="noopener noreferrer">
+            Enviar pelo meu e-mail
+          </a>
+          <button className="sec" onClick={() => copiar(m.corpo, "msg")}>
+            {copiado === "msg" ? "Mensagem copiada" : "Copiar mensagem"}
+          </button>
+          <button className="sec" onClick={() => copiar(senha, "senha")}>
+            {copiado === "senha" ? "Senha copiada" : "Copiar só a senha"}
+          </button>
+          <button className="sec" onClick={onFechar}>
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function GestaoUsuarios() {
   const a = useAcesso();
@@ -457,16 +683,47 @@ export function GestaoUsuarios() {
   const eu = usuarioAtual(a);
   const [f, setF] = useState<Form | null>(null);
   const [apagar, setApagar] = useState("");
+  const [redefinir, setRedefinir] = useState("");
+  const [gerada, setGerada] = useState<{ nome: string; email: string; senha: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  if (eu?.papel !== "admin") return null;
+  const [trocas, setTrocas] = useState<Record<string, SenhaPessoal[]>>({});
+  const ehAdmin = eu?.papel === "admin";
   const podeGravar = ehAdminClaude();
+  // Administrador acompanha quem já trocou a temporária (e a invalida).
+  useEffect(() => {
+    if (!ehAdmin || !podeGravar || !db) return;
+    return db.collection("senhas").onSnapshot(
+      (snap: any) => {
+        const m: Record<string, SenhaPessoal[]> = {};
+        for (const d of snap.docs) for (const [email, reg] of Object.entries((d.data()?.porEmail ?? {}) as Pessoais)) (m[email] ??= []).push(reg);
+        setTrocas(m);
+      },
+      () => {},
+    );
+  }, [ehAdmin, podeGravar]);
+  useEffect(() => {
+    if (!podeGravar) return;
+    for (const u of Object.values(a.usuarios)) {
+      if (!u.temporaria || !u.hash) continue;
+      const r = trocas[u.login]?.find((x) => x.versaoBase === u.versaoSenha);
+      if (r) invalidarTemporaria(u, r.atualizadoEm).catch(() => {});
+    }
+  }, [trocas, a.usuarios, podeGravar]);
+  if (!ehAdmin || !eu) return null;
   const lista = Object.values(a.usuarios).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
+  const situacaoSenha = (u: UsuarioApp) => {
+    if (u.temporaria && u.hash) return trocas[u.login]?.some((x) => x.versaoBase === u.versaoSenha) ? "Definida pelo usuário" : "Temporária (aguardando troca)";
+    if (u.temporaria || u.trocadaEm) return "Definida pelo usuário";
+    return "Definida";
+  };
   const salvar = async () => {
     if (!f) return;
     setOcupado(true);
     try {
-      await salvarUsuario({ login: f.login, nome: f.nome, papel: f.papel, ativo: f.ativo, senha: f.senha || undefined }, f.novo);
-      toast.ok(f.novo ? "Usuário criado." : f.senha ? "Usuário e senha atualizados." : "Usuário atualizado.");
+      const senha = f.novo ? gerarSenhaTemporaria() : undefined;
+      await salvarUsuario({ login: f.login, nome: f.nome, papel: f.papel, ativo: f.ativo, senha, temporaria: !!senha }, f.novo);
+      if (senha) setGerada({ nome: f.nome.trim(), email: normalizarLogin(f.login), senha });
+      else toast.ok("Usuário atualizado.");
       setF(null);
     } catch (e) {
       toast.erro(e);
@@ -474,49 +731,65 @@ export function GestaoUsuarios() {
       setOcupado(false);
     }
   };
+  const novaTemporaria = async (login: string) => {
+    const u = a.usuarios[login];
+    if (!u) return;
+    try {
+      const senha = gerarSenhaTemporaria();
+      await salvarUsuario({ login, nome: u.nome, papel: u.papel, ativo: u.ativo, senha, temporaria: true }, false);
+      setGerada({ nome: u.nome, email: login, senha });
+    } catch (e) {
+      toast.erro(e);
+    }
+  };
   return (
     <div className="cartao" id="usuarios">
       {toast.el}
       <h2>Usuários e senhas</h2>
       <p className="sub">
-        Quem entra na plataforma e o que cada um pode fazer. As senhas não ficam gravadas: só uma impressão (hash) que não permite recuperá-las. Para quem esqueceu, defina uma senha nova. O papel limita o que o compartilhamento do Claude já permite: quem é só Leitor no Claude continua só consultando.
+        Cada usuário entra com o e-mail. Ao cadastrar, a plataforma gera uma senha temporária para você enviar; no primeiro acesso o próprio usuário cria a senha dele, que ninguém mais conhece. As senhas não ficam gravadas, só uma impressão (hash) que não permite recuperá-las. Para quem esqueceu, gere uma nova senha temporária. O papel limita o que o compartilhamento do Claude já permite.
       </p>
       {!podeGravar && <Aviso tipo="alerta">Para cadastrar ou alterar usuários, você precisa ser dono ou Editor no compartilhamento do Claude.</Aviso>}
       <div className="scroll">
-        <table className="tab">
+        <table className="tab stack">
           <thead>
             <tr>
               <th>Nome</th>
               <th>E-mail</th>
               <th>Papel</th>
               <th>Situação</th>
-              <th>Atualizado</th>
+              <th>Senha</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {lista.map((u) => (
               <tr key={u.login}>
-                <td>
+                <td data-l="Nome">
                   {u.nome}
                   {u.login === eu.login && <small className="fict"> (você)</small>}
                 </td>
-                <td>
+                <td data-l="E-mail">
                   <code>{u.login}</code>
                 </td>
-                <td>{nomePapel(u.papel)}</td>
-                <td>{u.ativo ? "Ativo" : "Desativado"}</td>
-                <td>{dataBR(u.atualizadoEm)}</td>
+                <td data-l="Papel">{nomePapel(u.papel)}</td>
+                <td data-l="Situação">{u.ativo ? "Ativo" : "Desativado"}</td>
+                <td data-l="Senha">{situacaoSenha(u)}</td>
                 <td className="acoes-l">
                   {podeGravar && (
                     <>
-                      <button className="link" onClick={() => setF({ login: u.login, nome: u.nome, papel: u.papel, ativo: u.ativo, senha: "", novo: false })}>
+                      <button className="link" onClick={() => setF({ login: u.login, nome: u.nome, papel: u.papel, ativo: u.ativo, novo: false })}>
                         Editar
                       </button>
                       {u.login !== eu.login && (
-                        <button className="link" onClick={() => setApagar(u.login)}>
-                          Excluir
-                        </button>
+                        <>
+                          <button className="link" onClick={() => setRedefinir(u.login)}>
+                            Nova senha temporária
+                          </button>
+                          <button className="link" onClick={() => setApagar(u.login)}>
+                            Excluir
+                          </button>
+                        </>
                       )}
                     </>
                   )}
@@ -528,7 +801,7 @@ export function GestaoUsuarios() {
       </div>
       {podeGravar && !f && (
         <div className="acoes">
-          <button onClick={() => setF({ login: "", nome: "", papel: "comercial", ativo: true, senha: "", novo: true })}>Novo usuário</button>
+          <button onClick={() => setF({ login: "", nome: "", papel: "comercial", ativo: true, novo: true })}>Novo usuário</button>
         </div>
       )}
       {f && (
@@ -554,21 +827,32 @@ export function GestaoUsuarios() {
               </select>
               <em>{PAPEIS.find((p) => p[0] === f.papel)?.[2]}</em>
             </label>
-            <CampoSenha id="gu-senha" rotulo={f.novo ? "Senha" : "Nova senha (deixe vazio para manter)"} valor={f.senha} onChange={(v) => setF({ ...f, senha: v })} auto="new-password" />
             <label className="check">
               <input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo (pode entrar)
             </label>
           </div>
-          <p className="sub">Senha com pelo menos 8 caracteres, letras e números. Combine a senha com a pessoa por um canal seguro; ela não aparece de novo aqui.</p>
+          {f.novo && <p className="sub">Ao salvar, a plataforma gera uma senha temporária e mostra a mensagem para você enviar ao e-mail do usuário.</p>}
           <div className="acoes">
             <button className="sec" onClick={() => setF(null)}>
               Cancelar
             </button>
             <button onClick={salvar} disabled={ocupado}>
-              {ocupado ? "Salvando…" : "Salvar usuário"}
+              {ocupado ? "Salvando…" : f.novo ? "Cadastrar e gerar senha temporária" : "Salvar usuário"}
             </button>
           </div>
         </div>
+      )}
+      {gerada && <SenhaGerada {...gerada} onFechar={() => setGerada(null)} />}
+      {redefinir && (
+        <Confirmar
+          texto={`Gerar uma nova senha temporária para ${a.usuarios[redefinir]?.nome ?? redefinir}? A senha atual dele deixa de valer.`}
+          onNao={() => setRedefinir("")}
+          onSim={() => {
+            const l = redefinir;
+            setRedefinir("");
+            novaTemporaria(l);
+          }}
+        />
       )}
       {apagar && (
         <Confirmar
