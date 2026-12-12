@@ -4,7 +4,7 @@ import { parametrosCustosVazios, custosKitVazios, custosKitDefinidos, type Param
 import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { PREMISSAS_PADRAO, CONFIG_COMERCIAL_PADRAO, SEGMENTO_NOME, UFS, type PremissasFinanceiras } from "@/lib/domain";
 import { BASES_COMISSAO, calcularComissao, type BaseComissao, type RegraComissao } from "@/lib/engine/commissions";
-import { calcularProposta, nomeTipoSistema, TIPOS_SISTEMA, TELHADOS, type TipoSistema, type TipoTelhado } from "@/lib/proposta";
+import { calcularProposta, nomeTipoSistema, TIPOS_SISTEMA, type TipoSistema } from "@/lib/proposta";
 import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
@@ -208,7 +208,6 @@ function Propostas() {
   const [status, setStatus] = useState("");
   const [cli, setCli] = useState("");
   const [tipo, setTipo] = useState<TipoSistema>("on_grid");
-  const [telhado, setTelhado] = useState<TipoTelhado | "">("");
   const [criando, setCriando] = useState(false);
   const toast = useToast();
   const clientes = Object.values(st.clientes).sort((a, b) => a.nome.localeCompare(b.nome));
@@ -223,7 +222,7 @@ function Propostas() {
     if (!cli) return toast.erro("Escolha o cliente.");
     setCriando(true);
     try {
-      const p = novaProposta(cli, tipo, telhado || undefined);
+      const p = novaProposta(cli, tipo);
       await salvar("propostas", p);
       ir(`proposta-${p.id}`);
     } catch (e) {
@@ -248,7 +247,6 @@ function Propostas() {
                 opcoes={(Object.entries(TIPOS_SISTEMA) as [TipoSistema, { descricao: string }][]).map(([k, v]) => [k, v.descricao] as [TipoSistema, string])}
                 onChange={setTipo}
               />
-              <S<TipoTelhado | ""> rotulo="Tipo de telhado" valor={telhado} opcoes={[["", "Selecione…"], ...(Object.entries(TELHADOS) as [TipoTelhado, string][])]} onChange={setTelhado} />
               <button onClick={criar} disabled={criando}>
                 {criando ? "Criando…" : "Criar e dimensionar"}
               </button>

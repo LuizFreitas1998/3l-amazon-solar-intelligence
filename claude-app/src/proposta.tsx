@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { CotacaoKitFornecedores } from "./cotacao-kit";
-import { calcularProposta, nomeTipoSistema, nomeTelhado, TELHADOS, type TipoTelhado, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
+import { calcularProposta, nomeTipoSistema, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
 import { CATEGORIAS, type CategoriaCusto } from "@/lib/engine/pricing";
@@ -116,7 +116,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
             {rasc.ficticio && <Selo cor="cinza">Exemplo fictício</Selo>}
           </h1>
           <p className="sub">
-            {cliente?.nome ?? "Cliente removido"} · {nomeTipoSistema(e.tipo)}{e.telhado ? ` · telhado ${nomeTelhado(e.telhado).split(" (")[0].toLowerCase()}` : ""} · versão {original?.versao ?? 1}
+            {cliente?.nome ?? "Cliente removido"} · {nomeTipoSistema(e.tipo)} · versão {original?.versao ?? 1}
           </p>
         </div>
         <div className="acoes">
@@ -298,14 +298,6 @@ function AbaDados({ e, set, p, setP }: { e: EstadoProposta; set: (f: (e: EstadoP
       <p className="intro">Preencha os campos manualmente. A leitura da conta por IA é opcional e só ajuda a preencher; revise sempre os valores.</p>
       {e.tipo !== "off_grid" && <LeituraIA set={set} />}
       <LocalProjeto p={p} setP={setP} />
-      <div className="g3">
-        <S<TipoTelhado | "">
-          rotulo="Tipo de telhado"
-          valor={e.telhado ?? ""}
-          opcoes={[["", "Não informado"], ...(Object.entries(TELHADOS) as [TipoTelhado, string][])]}
-          onChange={(v) => set((x) => (x.telhado = v || undefined))}
-        />
-      </div>
       {e.tipo !== "off_grid" && <Grade12 rotulo="Consumo mensal (kWh)" unidade="kWh" valores={e.consumoMensal} onChange={(v) => set((x) => (x.consumoMensal = v))} />}
       <Grade12
         rotulo="Irradiação: HSP (kWh/m²·dia)"
