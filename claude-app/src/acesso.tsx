@@ -6,7 +6,7 @@
  * mas quem não recebeu o link do Claude nem chega a esta tela.
  */
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { dbPronto, definirPapel, ehAdminClaude, meuId, useEstado, type PapelApp } from "./store";
+import { dbPronto, definirPapel, ehAdminClaude, meuId, useEstado, restricoesEfetivas, TELAS, RESTRICOES_ROTULOS, type PapelApp, type Restricoes, type Tela } from "./store";
 import { Aviso, useToast, Confirmar } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,14 +25,16 @@ export interface UsuarioApp {
   temporaria?: boolean;
   /** Quando o usuário trocou a temporária (a temporária deixa de valer). */
   trocadaEm?: string;
+  /** Restrições por usuário (telas, propostas, preço, PDF, exclusão). Sem isto vale o padrão do papel. */
+  restricoes?: Restricoes;
   criadoEm: string;
   atualizadoEm: string;
 }
 
 export const PAPEIS: [PapelApp, string, string][] = [
   ["admin", "Administrador", "Tudo, inclusive custos, margens, comissões e cadastro de usuários."],
-  ["comercial", "Comercial", "Cria e edita clientes e propostas, sem ver custos nem margens."],
-  ["consulta", "Consulta", "Só consulta, sem ver custos."],
+  ["comercial", "Comercial", "Cria e edita clientes e propostas; custos, desconto e aprovação conforme as restrições."],
+  ["consulta", "Consulta", "Só consulta; telas e propostas conforme as restrições."],
 ];
 export const nomePapel = (p?: PapelApp) => PAPEIS.find((x) => x[0] === p)?.[1] ?? "—";
 
@@ -164,12 +166,13 @@ export function usuarioAtual(e: EstadoAcesso = ea): UsuarioApp | null {
   if (!u || !u.ativo || u.versaoSenha !== s.versaoSenha) return null;
   return u;
 }
-let papelAplicado: PapelApp | undefined | null = null;
+let papelAplicado: string | null = null;
 function sincronizarPapel() {
-  const p = usuarioAtual()?.papel;
-  if (p !== papelAplicado) {
-    papelAplicado = p;
-    definirPapel(p);
+  const u = usuarioAtual();
+  const chave = u ? JSON.stringify([u.login, u.papel, u.restricoes ?? null]) : "";
+  if (chave !== papelAplicado) {
+    papelAplicado = chave;
+    definirPapel(u?.papel, u?.restricoes, u?.login);
   }
 }
 
@@ -281,7 +284,7 @@ function falhaGravar(e: any): never {
   throw new Error(`Não foi possível salvar o usuário (${e?.code ?? e?.message ?? "erro"}).`);
 }
 
-export async function salvarUsuario(dados: { login: string; nome: string; papel: PapelApp; ativo: boolean; senha?: string; temporaria?: boolean }, novo: boolean) {
+export async function salvarUsuario(dados: { login: string; nome: string; papel: PapelApp; ativo: boolean; senha?: string; temporaria?: boolean; restricoes?: Restricoes }, novo: boolean) {
   if (!db) throw new Error("Abra a plataforma no Claude para cadastrar usuários.");
   const login = normalizarLogin(dados.login);
   const el = validarLogin(login);
@@ -309,6 +312,7 @@ export async function salvarUsuario(dados: { login: string; nome: string; papel:
     versaoSenha: senha ? (atual?.versaoSenha ?? 0) + 1 : atual!.versaoSenha,
     temporaria: senha ? !!dados.temporaria : !!atual!.temporaria,
     ...(senha ? {} : atual!.trocadaEm ? { trocadaEm: atual!.trocadaEm } : {}),
+    ...(dados.papel !== "admin" && (dados.restricoes ?? atual?.restricoes) ? { restricoes: structuredClone(dados.restricoes ?? atual!.restricoes!) } : {}),
     criadoEm: atual?.criadoEm ?? agora,
     atualizadoEm: agora,
   };
@@ -626,7 +630,7 @@ export function CartaoUsuario() {
 
 /* ---------- cadastro de usuários (Configurações, só administrador) ---------- */
 
-type Form = { login: string; nome: string; papel: PapelApp; ativo: boolean; novo: boolean };
+type Form = { login: string; nome: string; papel: PapelApp; ativo: boolean; novo: boolean; restricoes: Restricoes };
 
 function mensagemAcesso(nome: string, email: string, senha: string) {
   const link = "https://claude.ai/artifact/Pg9e3YLhY8TSaShwSJ6JvQ";
@@ -677,6 +681,58 @@ function SenhaGerada({ nome, email, senha, onFechar }: { nome: string; email: st
   );
 }
 
+/** Resumo curto das restrições na tabela de usuários. */
+function resumoRestricoes(u: UsuarioApp) {
+  if (u.papel === "admin") return "Acesso total";
+  const r = restricoesEfetivas(u.papel, u.restricoes);
+  const partes = [`${r.telas.length} de ${TELAS.length} telas`];
+  if (r.soProprias) partes.push("só as próprias propostas");
+  if (r.verCustos) partes.push("vê custos");
+  if (u.papel === "comercial") {
+    if (!r.editarPreco) partes.push("sem desconto");
+    if (r.aprovarVenda) partes.push("aprova venda");
+    if (r.excluir) partes.push("exclui");
+  }
+  return partes.join(" · ");
+}
+
+/** Caixas de restrição por usuário no cadastro. */
+function RestricoesForm({ papel, r, onChange }: { papel: PapelApp; r: Restricoes; onChange: (r: Restricoes) => void }) {
+  if (papel === "admin") return <p className="sub">Administrador tem acesso a todas as telas e funções.</p>;
+  const leitura = papel === "consulta";
+  const marcarTela = (t: Tela, v: boolean) => onChange({ ...r, telas: v ? [...r.telas, t] : r.telas.filter((x) => x !== t) });
+  return (
+    <fieldset className="restricoes">
+      <legend>Restrições deste usuário</legend>
+      <div className="restr-grupo">
+        <b>Telas que pode abrir</b>
+        <span className="sub">O Painel é sempre visível.</span>
+        {TELAS.map(([t, nome]) => (
+          <label key={t} className="check">
+            <input type="checkbox" data-tela={t} checked={r.telas.includes(t)} onChange={(e) => marcarTela(t, e.target.checked)} /> {nome}
+          </label>
+        ))}
+      </div>
+      <div className="restr-grupo">
+        <b>Propostas e valores</b>
+        {leitura && <span className="sub">Consulta só lê: negociar, aprovar e excluir não se aplicam.</span>}
+        {RESTRICOES_ROTULOS.map(([k, nome, dica]) => {
+          const desliga = leitura && (k === "editarPreco" || k === "aprovarVenda" || k === "excluir");
+          return (
+            <label key={k} className="check" title={dica}>
+              <input type="checkbox" data-restr={k} checked={!desliga && r[k]} disabled={desliga || (k === "pdfGerencial" && !r.verCustos)} onChange={(e) => onChange({ ...r, [k]: e.target.checked, ...(k === "verCustos" && !e.target.checked ? { pdfGerencial: false } : {}) })} />
+              <span>
+                {nome}
+                <small>{dica}</small>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 export function GestaoUsuarios() {
   const a = useAcesso();
   const toast = useToast();
@@ -721,7 +777,7 @@ export function GestaoUsuarios() {
     setOcupado(true);
     try {
       const senha = f.novo ? gerarSenhaTemporaria() : undefined;
-      await salvarUsuario({ login: f.login, nome: f.nome, papel: f.papel, ativo: f.ativo, senha, temporaria: !!senha }, f.novo);
+      await salvarUsuario({ login: f.login, nome: f.nome, papel: f.papel, ativo: f.ativo, senha, temporaria: !!senha, restricoes: f.restricoes }, f.novo);
       if (senha) setGerada({ nome: f.nome.trim(), email: normalizarLogin(f.login), senha });
       else toast.ok("Usuário atualizado.");
       setF(null);
@@ -747,7 +803,7 @@ export function GestaoUsuarios() {
       {toast.el}
       <h2>Usuários e senhas</h2>
       <p className="sub">
-        Cada usuário entra com o e-mail. Ao cadastrar, a plataforma gera uma senha temporária para você enviar; no primeiro acesso o próprio usuário cria a senha dele, que ninguém mais conhece. As senhas não ficam gravadas, só uma impressão (hash) que não permite recuperá-las. Para quem esqueceu, gere uma nova senha temporária. O papel limita o que o compartilhamento do Claude já permite.
+        Cada usuário entra com o e-mail. Ao cadastrar, a plataforma gera uma senha temporária para você enviar; no primeiro acesso o próprio usuário cria a senha dele, que ninguém mais conhece. As senhas não ficam gravadas, só uma impressão (hash) que não permite recuperá-las. Para quem esqueceu, gere uma nova senha temporária. O papel e as restrições de cada usuário (telas, propostas, preço, aprovação, PDF gerencial, exclusão) limitam o que o compartilhamento do Claude já permite.
       </p>
       {!podeGravar && <Aviso tipo="alerta">Para cadastrar ou alterar usuários, você precisa ser dono ou Editor no compartilhamento do Claude.</Aviso>}
       <div className="scroll">
@@ -772,13 +828,16 @@ export function GestaoUsuarios() {
                 <td data-l="E-mail">
                   <code>{u.login}</code>
                 </td>
-                <td data-l="Papel">{nomePapel(u.papel)}</td>
+                <td data-l="Papel">
+                  {nomePapel(u.papel)}
+                  <small className="restr-resumo">{resumoRestricoes(u)}</small>
+                </td>
                 <td data-l="Situação">{u.ativo ? "Ativo" : "Desativado"}</td>
                 <td data-l="Senha">{situacaoSenha(u)}</td>
                 <td className="acoes-l">
                   {podeGravar && (
                     <>
-                      <button className="link" onClick={() => setF({ login: u.login, nome: u.nome, papel: u.papel, ativo: u.ativo, novo: false })}>
+                      <button className="link" onClick={() => setF({ login: u.login, nome: u.nome, papel: u.papel, ativo: u.ativo, novo: false, restricoes: restricoesEfetivas(u.papel, u.restricoes) })}>
                         Editar
                       </button>
                       {u.login !== eu.login && (
@@ -801,7 +860,7 @@ export function GestaoUsuarios() {
       </div>
       {podeGravar && !f && (
         <div className="acoes">
-          <button onClick={() => setF({ login: "", nome: "", papel: "comercial", ativo: true, novo: true })}>Novo usuário</button>
+          <button onClick={() => setF({ login: "", nome: "", papel: "comercial", ativo: true, novo: true, restricoes: restricoesEfetivas("comercial") })}>Novo usuário</button>
         </div>
       )}
       {f && (
@@ -818,7 +877,7 @@ export function GestaoUsuarios() {
             </label>
             <label className="campo">
               <span>Papel</span>
-              <select value={f.papel} onChange={(e) => setF({ ...f, papel: e.target.value as PapelApp })}>
+              <select value={f.papel} onChange={(e) => setF({ ...f, papel: e.target.value as PapelApp, restricoes: restricoesEfetivas(e.target.value as PapelApp) })}>
                 {PAPEIS.map(([k, n]) => (
                   <option key={k} value={k}>
                     {n}
@@ -831,6 +890,7 @@ export function GestaoUsuarios() {
               <input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo (pode entrar)
             </label>
           </div>
+          <RestricoesForm papel={f.papel} r={f.restricoes} onChange={(r) => setF({ ...f, restricoes: r })} />
           {f.novo && <p className="sub">Ao salvar, a plataforma gera uma senha temporária e mostra a mensagem para você enviar ao e-mail do usuário.</p>}
           <div className="acoes">
             <button className="sec" onClick={() => setF(null)}>

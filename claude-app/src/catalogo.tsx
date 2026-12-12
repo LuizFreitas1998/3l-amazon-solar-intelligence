@@ -26,6 +26,7 @@ import {
   type Sugestao,
 } from "@/lib/catalogo";
 import { useEstado, salvar, salvarConfig, novoId, meuId, nomesUsuarios, lerContaIA, temIA, baixar, temDownloads } from "./store";
+import { propostasVisiveis } from "./store";
 import { useCatalogo, situacaoRotina, useAgora, pedirConsulta, tomarConsultaPedida, iniciarCatalogo, salvarImportacao, excluirImportacao, salvarOpcao, excluirOpcao, auditar, catalogoVigente } from "./catalogo-store";
 import { S, T, Kpi, Aviso, Selo, moeda, num, useToast, Confirmar } from "./ui";
 
@@ -1133,7 +1134,7 @@ function Orcamento({
         <>
           <h3>Usar na proposta</h3>
           <div className="g3">
-            <S rotulo="Proposta" valor={aplicar} opcoes={[["", "Escolha…"], ...Object.values(st.propostas).map((p) => [p.id, `${p.codigo} · ${p.titulo}`] as [string, string])]} onChange={setAplicar} />
+            <S rotulo="Proposta" valor={aplicar} opcoes={[["", "Escolha…"], ...propostasVisiveis(st).map((p) => [p.id, `${p.codigo} · ${p.titulo}`] as [string, string])]} onChange={setAplicar} />
           </div>
           <p className="sub">Copia módulo, inversor e bateria (descrição, potência e custo) para a proposta e, no modelo por kit, usa o total desta opção como Valor do Kit.</p>
           <button disabled={!aplicar || verif.some((v) => v.nivel === "erro")} onClick={aplicarNaProposta}>

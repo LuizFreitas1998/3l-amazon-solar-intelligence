@@ -69,6 +69,10 @@ export interface Proposta {
   ficticio?: boolean;
   /** Município do projeto (define a irradiação automática). */
   local?: { ibge: number; nome: string; uf: string };
+  /** E-mail de quem criou a proposta (login da plataforma). */
+  criadoPor?: string;
+  /** E-mail do vendedor responsável (o administrador pode trocar). */
+  responsavel?: string;
   criadoEm: string;
   atualizadoEm: string;
   versao: number;
@@ -119,26 +123,126 @@ export interface Estado {
   verCustos: boolean;
   /** Papel do usuário que entrou com login e senha (limita o que o Claude já permite). */
   papel?: PapelApp;
+  /** Restrições do usuário que entrou (telas, propostas, preço, PDF, exclusão). */
+  perm: Permissoes;
   aviso?: string;
 }
 
 export type PapelApp = "admin" | "comercial" | "consulta";
+
+/** Telas que o administrador libera ou bloqueia por usuário (o Painel é sempre visível). */
+export type Tela = "propostas" | "clientes" | "equipamentos" | "catalogo" | "comissoes" | "configuracoes";
+export const TELAS: [Tela, string][] = [
+  ["propostas", "Propostas"],
+  ["clientes", "Clientes"],
+  ["equipamentos", "Equipamentos"],
+  ["catalogo", "Catálogo e orçamento"],
+  ["comissoes", "Comissões"],
+  ["configuracoes", "Configurações"],
+];
+
+/** Restrições gravadas no cadastro de cada usuário. O administrador tem tudo liberado. */
+export interface Restricoes {
+  telas: Tela[];
+  /** Vê e edita só as propostas que ele mesmo criou (ou de que é responsável). */
+  soProprias: boolean;
+  /** Vê custos, margens, comissões e a aba Custos e preço. */
+  verCustos: boolean;
+  /** Pode informar o preço negociado (desconto sobre o recomendado). */
+  editarPreco: boolean;
+  /** Pode marcar a venda como Aprovada. */
+  aprovarVenda: boolean;
+  /** Pode gerar o relatório gerencial em PDF (exige ver custos). */
+  pdfGerencial: boolean;
+  /** Pode excluir propostas, clientes e equipamentos. */
+  excluir: boolean;
+}
+export const RESTRICOES_ROTULOS: [Exclude<keyof Restricoes, "telas">, string, string][] = [
+  ["soProprias", "Ver só as próprias propostas", "Lista, Painel e editor mostram só as propostas criadas por ele ou em que é o responsável."],
+  ["verCustos", "Ver custos e margens", "Aba Custos e preço, custo do kit, margem e comissões. Só vale para quem é Editor do artefato no Claude."],
+  ["editarPreco", "Negociar preço (desconto)", "Pode informar o preço negociado da proposta."],
+  ["aprovarVenda", "Aprovar venda", "Pode mudar o status da proposta para Aprovada."],
+  ["pdfGerencial", "Gerar relatório gerencial", "PDF interno com custos e margens (exige ver custos)."],
+  ["excluir", "Excluir registros", "Pode excluir propostas, clientes e equipamentos."],
+];
+const TODAS_TELAS = TELAS.map((t) => t[0]);
+export function restricoesPadrao(papel: PapelApp): Restricoes {
+  if (papel === "admin") return { telas: TODAS_TELAS, soProprias: false, verCustos: true, editarPreco: true, aprovarVenda: true, pdfGerencial: true, excluir: true };
+  if (papel === "comercial")
+    return { telas: ["propostas", "clientes", "equipamentos", "catalogo", "configuracoes"], soProprias: false, verCustos: false, editarPreco: true, aprovarVenda: false, pdfGerencial: false, excluir: false };
+  return { telas: ["propostas", "clientes", "equipamentos", "configuracoes"], soProprias: false, verCustos: false, editarPreco: false, aprovarVenda: false, pdfGerencial: false, excluir: false };
+}
+/** Junta o padrão do papel com o que o administrador marcou; administrador sempre tem tudo. */
+export function restricoesEfetivas(papel: PapelApp, r?: Partial<Restricoes>): Restricoes {
+  const base = restricoesPadrao(papel);
+  if (papel === "admin" || !r) return base;
+  return {
+    telas: Array.isArray(r.telas) ? r.telas.filter((t) => TODAS_TELAS.includes(t)) : base.telas,
+    soProprias: r.soProprias ?? base.soProprias,
+    verCustos: r.verCustos ?? base.verCustos,
+    editarPreco: r.editarPreco ?? base.editarPreco,
+    aprovarVenda: r.aprovarVenda ?? base.aprovarVenda,
+    pdfGerencial: r.pdfGerencial ?? base.pdfGerencial,
+    excluir: r.excluir ?? base.excluir,
+  };
+}
+
+/** O que a interface libera para quem entrou (restrições do cadastro ∩ compartilhamento do Claude). */
+export interface Permissoes {
+  login?: string;
+  telas: Tela[];
+  soProprias: boolean;
+  editarPreco: boolean;
+  aprovarVenda: boolean;
+  pdfGerencial: boolean;
+  excluir: boolean;
+}
+const PERM_LIVRE: Permissoes = { telas: TODAS_TELAS, soProprias: false, editarPreco: true, aprovarVenda: true, pdfGerencial: true, excluir: true };
+
 /** Permissões dadas pelo compartilhamento do Claude, antes do papel do login. */
 const claudePerm = { verCustos: true, podeEscrever: true, admin: false };
 export const ehAdminClaude = () => claudePerm.admin;
-function aplicarPermissoes(papel = estado.papel) {
+let sessao: { papel?: PapelApp; restricoes?: Partial<Restricoes>; login?: string } = {};
+function aplicarPermissoes() {
+  const { papel, login } = sessao;
+  const r = papel ? restricoesEfetivas(papel, sessao.restricoes) : null;
+  const verCustos = claudePerm.verCustos && !!r?.verCustos;
+  const podeEscrever = claudePerm.podeEscrever && (papel === "admin" || papel === "comercial");
   mudar({
     papel,
-    verCustos: claudePerm.verCustos && papel === "admin",
-    podeEscrever: claudePerm.podeEscrever && (papel === "admin" || papel === "comercial"),
+    verCustos,
+    podeEscrever,
+    perm: r
+      ? {
+          login,
+          telas: r.telas,
+          soProprias: r.soProprias,
+          editarPreco: podeEscrever && r.editarPreco,
+          aprovarVenda: podeEscrever && r.aprovarVenda,
+          pdfGerencial: verCustos && r.pdfGerencial,
+          excluir: podeEscrever && r.excluir,
+        }
+      : { ...PERM_LIVRE, login },
   });
 }
-/** Chamado pelo login: aplica o papel por cima das permissões do Claude. */
-export const definirPapel = (papel: PapelApp | undefined) => aplicarPermissoes(papel);
+/** Chamado pelo login: aplica papel e restrições por cima das permissões do Claude. */
+export function definirPapel(papel: PapelApp | undefined, restricoes?: Partial<Restricoes>, login?: string) {
+  sessao = { papel, restricoes, login };
+  aplicarPermissoes();
+}
+
+/** A proposta é visível para quem entrou? (restrição "ver só as próprias") */
+export function propostaVisivel(p: Proposta, perm: Permissoes = estado.perm) {
+  if (!perm.soProprias) return true;
+  const eu = perm.login?.toLowerCase();
+  return !!eu && (p.criadoPor?.toLowerCase() === eu || p.responsavel?.toLowerCase() === eu);
+}
+export const propostasVisiveis = (st: Estado = estado) => Object.values(st.propostas).filter((p) => propostaVisivel(p, st.perm));
+export const podeVerTela = (t: Tela, st: Estado = estado) => st.perm.telas.includes(t);
 
 type Colecao = "clientes" | "equipamentos" | "propostas";
 
-let estado: Estado = { status: "carregando", clientes: {}, equipamentos: {}, propostas: {}, podeEscrever: true, verCustos: true };
+let estado: Estado = { status: "carregando", clientes: {}, equipamentos: {}, propostas: {}, podeEscrever: true, verCustos: true, perm: PERM_LIVRE };
 const ouvintes = new Set<() => void>();
 function mudar(p: Partial<Estado>) {
   estado = { ...estado, ...p };

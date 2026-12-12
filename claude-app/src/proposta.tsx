@@ -9,6 +9,7 @@ import { useEstado, salvar, excluir, temIA, temDownloads, lerContaIA, baixar, ty
 import { STATUS, resumir, comissaoPrevista, tarifaComTributos, comercialAtual, premissasAtuais } from "./negocio";
 import { N, T, S, Kpi, Aviso, Selo, BarrasMensais, FluxoAcumulado, moeda, num, int, pct, anos, useToast, Confirmar } from "./ui";
 import { gerarPdf } from "./pdf";
+import { useAcesso, nomePapel } from "./acesso";
 import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { grupos as gruposRef, refPorId } from "./referencia";
 import { useMunicipios, buscarMunicipio, irradiacaoDe, type Municipio } from "./municipios";
@@ -59,6 +60,14 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
     if (!rasc || !res) return;
     if (rasc.statusComercial === "aprovada" && original?.statusComercial !== "aprovada" && res.erros.length) {
       toast.erro("Resolva as pendências antes de aprovar a venda.");
+      return;
+    }
+    if (rasc.statusComercial === "aprovada" && original?.statusComercial !== "aprovada" && !st.perm.aprovarVenda) {
+      toast.erro("Seu usuário não pode aprovar vendas. Peça ao administrador.");
+      return;
+    }
+    if ((e.comercial.precoNegociado ?? null) !== (original?.estado.comercial.precoNegociado ?? null) && !st.perm.editarPreco) {
+      toast.erro("Seu usuário não pode alterar o preço negociado.");
       return;
     }
     if (rasc.statusComercial === "aprovada" && res.precificacao && res.precificacao.dre.margemLiquida < e.comercial.margemMinima && !st.verCustos) {
@@ -121,7 +130,7 @@ export function EditorProposta({ id, voltar }: { id: string; voltar: () => void 
         </div>
         <div className="acoes">
           {alterado && <span className="pendente">Alterações não salvas</span>}
-          {!ro && (
+          {!ro && st.perm.excluir && (
             <button className="sec" onClick={() => setApagar(true)}>
               Excluir
             </button>
@@ -919,6 +928,7 @@ function AbaCustos({ e, set, res, codigo }: { e: EstadoProposta; set: (f: (e: Es
           dica={res.precificacao ? `Recomendado: ${moeda(res.precificacao.precoRecomendado)} · mínimo: ${moeda(res.precificacao.precoMinimo)}. Deixe vazio para usar o recomendado.` : undefined}
           valor={c.precoNegociado ?? null}
           min={0}
+          disabled={!st.perm.editarPreco}
           onChange={(v) => set((x) => (x.comercial.precoNegociado = v > 0 ? v : null))}
         />
       </div>
@@ -1268,8 +1278,11 @@ function AbaVenda({
   const st = useEstado();
   const [gerando, setGerando] = useState("");
   const aprovadaAntes = st.propostas[p.id]?.statusComercial === "aprovada";
+  const acesso = useAcesso();
+  const ehAdmin = st.papel === "admin";
   const opcoes = Object.entries(STATUS)
     .filter(([k]) => !aprovadaAntes || k === "aprovada" || k === "perdida")
+    .filter(([k]) => k !== "aprovada" || aprovadaAntes || p.statusComercial === "aprovada" || st.perm.aprovarVenda)
     .map(([k, v]) => [k, v.nome] as [string, string]);
   const abaixo = res.precificacao && res.precificacao.dre.margemLiquida < p.estado.comercial.margemMinima;
   async function pdf(tipo: "comercial" | "gerencial") {
@@ -1290,6 +1303,45 @@ function AbaVenda({
         <S rotulo="Status comercial" valor={p.statusComercial} opcoes={opcoes} onChange={(v) => setP((x) => (x.statusComercial = v))} />
         <N rotulo="Validade" unidade="dias" valor={p.validadeDias} min={1} max={180} onChange={(v) => setP((x) => (x.validadeDias = Math.round(v)))} />
       </div>
+      <div className="g3">
+        {ehAdmin ? (
+          <S
+            rotulo="Vendedor responsável"
+            valor={p.responsavel ?? ""}
+            opcoes={[
+              ["", "Sem responsável"],
+              ...Object.values(acesso.usuarios)
+                .filter((u) => u.ativo || u.login === p.responsavel)
+                .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+                .map((u) => [u.login, `${u.nome} (${nomePapel(u.papel)})`] as [string, string]),
+            ]}
+            onChange={(v) => setP((x) => (x.responsavel = v || undefined))}
+          />
+        ) : (
+          <div className="campo">
+            <span>Vendedor responsável</span>
+            <b>{(p.responsavel && acesso.usuarios[p.responsavel]?.nome) || p.responsavel || "—"}</b>
+          </div>
+        )}
+        {!verCustos && st.perm.editarPreco && (
+          <N
+            rotulo="Preço negociado"
+            unidade="R$"
+            dica={res.precificacao ? `Recomendado: ${moeda(res.precificacao.precoRecomendado)}. Deixe vazio para usar o recomendado.` : undefined}
+            valor={p.estado.comercial.precoNegociado ?? null}
+            min={0}
+            onChange={(v) => setP((x) => (x.estado.comercial.precoNegociado = v > 0 ? v : null))}
+          />
+        )}
+        {!verCustos && !st.perm.editarPreco && p.estado.comercial.precoNegociado ? (
+          <div className="campo">
+            <span>Preço negociado</span>
+            <b>{moeda(p.estado.comercial.precoNegociado)}</b>
+          </div>
+        ) : null}
+      </div>
+      {!verCustos && abaixo && <Aviso tipo="alerta">O preço ficou abaixo do mínimo permitido pela política comercial. A venda só pode ser aprovada por quem tem acesso a custos.</Aviso>}
+      {!st.perm.aprovarVenda && !aprovadaAntes && <p className="sub">Seu usuário não aprova vendas: o status “Aprovada” fica com o administrador.</p>}
       {aprovadaAntes && <p className="sub">Venda aprovada: o status só pode mudar para “Perdida”.</p>}
       {abaixo && p.statusComercial === "aprovada" && !aprovadaAntes && <Aviso tipo="alerta">A margem líquida está abaixo da mínima. Confirme a aprovação da diretoria antes de salvar.</Aviso>}
       <T rotulo="Condições de pagamento" longo valor={p.condicoes} onChange={(v) => setP((x) => (x.condicoes = v))} placeholder="Ex.: 30 % na assinatura, 60 % na entrega dos equipamentos, 10 % após a homologação." />
@@ -1302,7 +1354,7 @@ function AbaVenda({
           <button disabled={!!gerando || res.erros.length > 0} onClick={() => pdf("comercial")}>
             {gerando === "comercial" ? "Gerando…" : "Proposta comercial (PDF)"}
           </button>
-          {verCustos && (
+          {verCustos && st.perm.pdfGerencial && (
             <button className="sec" disabled={!!gerando || res.erros.length > 0} onClick={() => pdf("gerencial")}>
               {gerando === "gerencial" ? "Gerando…" : "Relatório gerencial (PDF)"}
             </button>

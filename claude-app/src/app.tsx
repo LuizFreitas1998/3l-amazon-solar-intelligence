@@ -5,7 +5,7 @@ import { CamposKit, CamposIndiretos } from "./custos-ui";
 import { PREMISSAS_PADRAO, CONFIG_COMERCIAL_PADRAO, SEGMENTO_NOME, UFS, type PremissasFinanceiras } from "@/lib/domain";
 import { BASES_COMISSAO, calcularComissao, type BaseComissao, type RegraComissao } from "@/lib/engine/commissions";
 import { calcularProposta, nomeTipoSistema, TIPOS_SISTEMA, type TipoSistema } from "@/lib/proposta";
-import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
+import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, propostasVisiveis, propostaVisivel, type Tela, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { PaginaCatalogo, AvisoRotina } from "./catalogo";
@@ -57,6 +57,9 @@ function App() {
     return () => removeEventListener("hashchange", f);
   }, []);
   const atual = rota.pag === "proposta" ? "propostas" : rota.pag;
+  // Restrições por usuário: tela não liberada ou proposta de outro vendedor.
+  const prop = rota.pag === "proposta" && rota.id ? st.propostas[rota.id] : undefined;
+  const bloqueada = (atual !== "painel" && !st.perm.telas.includes(atual as Tela)) || (!!prop && !propostaVisivel(prop, st.perm));
   return (
     <div className="app">
       <aside className="lateral">
@@ -68,7 +71,7 @@ function App() {
           </div>
         </div>
         <nav className="scroll">
-          {NAV.map(([k, t]) => (
+          {NAV.filter(([k]) => k === "painel" || st.perm.telas.includes(k as Tela)).map(([k, t]) => (
             <a key={k} href={`#${k}`} className={atual === k ? "on" : ""} aria-current={atual === k ? "page" : undefined}>
               {t}
             </a>
@@ -79,6 +82,10 @@ function App() {
       </aside>
       <main>
         {st.aviso && <Aviso tipo={st.status === "erro" ? "erro" : "alerta"}>{st.aviso}</Aviso>}
+        {bloqueada ? (
+          <SemAcesso />
+        ) : (
+          <>
         {rota.pag === "painel" && <Painel />}
         {rota.pag === "propostas" && <Propostas />}
         {rota.pag === "proposta" && rota.id && <EditorProposta key={rota.id} id={rota.id} voltar={() => ir("propostas")} />}
@@ -87,14 +94,28 @@ function App() {
         {rota.pag === "catalogo" && <PaginaCatalogo />}
         {rota.pag === "comissoes" && <Comissoes />}
         {rota.pag === "configuracoes" && <Configuracoes />}
+          </>
+        )}
       </main>
     </div>
   );
 }
 
+function SemAcesso() {
+  return (
+    <section className="pagina">
+      <h1>Sem acesso</h1>
+      <Aviso tipo="alerta">O seu usuário não tem permissão para abrir esta tela ou esta proposta. Peça ao administrador para liberar em Configurações → Usuários e senhas.</Aviso>
+      <p>
+        <a href="#painel">Voltar ao Painel</a>
+      </p>
+    </section>
+  );
+}
+
 function Painel() {
   const st = useEstado();
-  const props = Object.values(st.propostas).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
+  const props = propostasVisiveis(st).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
   const ativas = props.filter((p) => p.statusComercial !== "perdida");
   const aprovadas = props.filter((p) => p.statusComercial === "aprovada");
   const carteira = ativas.filter((p) => p.statusComercial !== "aprovada").reduce((a, p) => a + (p.resumo.preco ?? 0), 0);
@@ -213,7 +234,7 @@ function Propostas() {
   const [criando, setCriando] = useState(false);
   const toast = useToast();
   const clientes = Object.values(st.clientes).sort((a, b) => a.nome.localeCompare(b.nome));
-  const lista = Object.values(st.propostas)
+  const lista = propostasVisiveis(st)
     .filter((p) => !status || p.statusComercial === status)
     .filter((p) => {
       const q = busca.trim().toLowerCase();
@@ -224,7 +245,7 @@ function Propostas() {
     if (!cli) return toast.erro("Escolha o cliente.");
     setCriando(true);
     try {
-      const p = novaProposta(cli, tipo);
+      const p = { ...novaProposta(cli, tipo), ...(st.perm.login ? { criadoPor: st.perm.login, responsavel: st.perm.login } : {}) };
       await salvar("propostas", p);
       ir(`proposta-${p.id}`);
     } catch (e) {
@@ -381,9 +402,11 @@ function Clientes() {
                         <button className="link" onClick={() => setEdit(structuredClone(c))}>
                           Editar
                         </button>
-                        <button className="link" disabled={nProps(c.id) > 0} title={nProps(c.id) ? "Cliente com propostas não pode ser excluído" : undefined} onClick={() => setApagar(c)}>
-                          Excluir
-                        </button>
+                        {st.perm.excluir && (
+                          <button className="link" disabled={nProps(c.id) > 0} title={nProps(c.id) ? "Cliente com propostas não pode ser excluído" : undefined} onClick={() => setApagar(c)}>
+                            Excluir
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
@@ -544,9 +567,11 @@ function Equipamentos() {
                         <button className="link" onClick={() => setEdit(structuredClone(q))}>
                           Editar
                         </button>
-                        <button className="link" onClick={() => setApagar(q)}>
-                          Excluir
-                        </button>
+                        {st.perm.excluir && (
+                          <button className="link" onClick={() => setApagar(q)}>
+                            Excluir
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
@@ -666,7 +691,7 @@ function Comissoes() {
   const st = useEstado();
   const linhas = useMemo(() => {
     const out: { cod: string; id: string; cliente: string; regra: string; base: number; pct: number | null; valor: number; preco: number }[] = [];
-    for (const p of Object.values(st.propostas).filter((x) => x.statusComercial === "aprovada")) {
+    for (const p of propostasVisiveis(st).filter((x) => x.statusComercial === "aprovada")) {
       const r = calcularProposta(p.estado);
       if (!r.precificacao) continue;
       for (const regra of (st.comercial ?? CONFIG_COMERCIAL_PADRAO).regrasComissao) {
@@ -675,7 +700,7 @@ function Comissoes() {
       }
     }
     return out;
-  }, [st.propostas, st.comercial, st.clientes]);
+  }, [st.propostas, st.comercial, st.clientes, st.perm]);
   if (!st.verCustos)
     return (
       <section className="pagina">

@@ -242,3 +242,11 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .resumo .kpi small{flex-basis:100%;text-align:end;line-height:1.3}
 .avisos-conf{background:light-dark(#fdf0e8,#2a1c12);border-radius:10px;padding:10px 12px;font-size:13.5px}
 .avisos-conf ul{margin:4px 0 0;padding-inline-start:18px}
+
+/* restrições por usuário */
+.restricoes{border:1px solid var(--linha);border-radius:10px;padding:12px 14px;margin:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.restricoes legend{font-weight:600;padding:0 6px}
+.restr-grupo{display:flex;flex-direction:column;gap:6px}
+.restr-grupo .check{align-items:flex-start}
+.restr-grupo .check span small{display:block;color:var(--sub);font-size:12px;font-weight:400}
+.restr-resumo{display:block;color:var(--sub);font-size:12px}
