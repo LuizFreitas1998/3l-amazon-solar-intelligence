@@ -8,6 +8,7 @@ import { useEstado, salvar, excluir, temIA, temDownloads, lerContaIA, baixar, ty
 import { STATUS, resumir, comissaoPrevista, tarifaComTributos, comercialAtual, premissasAtuais } from "./negocio";
 import { N, T, S, Kpi, Aviso, Selo, BarrasMensais, FluxoAcumulado, moeda, num, int, pct, anos, useToast, Confirmar } from "./ui";
 import { gerarPdf } from "./pdf";
+import { grupos as gruposRef, refPorId } from "./referencia";
 import { useMunicipios, buscarMunicipio, irradiacaoDe, type Municipio } from "./municipios";
 import { UFS } from "@/lib/domain";
 
@@ -569,14 +570,15 @@ function AbaEquip({ e, set, verCustos }: { e: EstadoProposta; set: (f: (e: Estad
   );
 }
 
-type EquipSelX = EquipSel & { catalogoId?: string };
+type EquipSelX = EquipSel & { catalogoId?: string; refId?: string };
 
 function SelEquip({ nome, tipo, valor, onChange, verCustos }: { nome: string; tipo: TipoEquip; valor: EquipSelX | undefined; onChange: (v: EquipSelX) => void; verCustos: boolean }) {
   const st = useEstado();
   const lista = Object.values(st.equipamentos)
     .filter((q) => q.tipo === tipo)
     .sort((a, b) => `${a.fabricante} ${a.modelo}`.localeCompare(`${b.fabricante} ${b.modelo}`));
-  const modo = valor?.manual ? "manual" : valor?.catalogoId ?? "";
+  const modo = valor?.refId ?? (valor?.manual ? "manual" : (valor?.catalogoId ?? ""));
+  const refs = gruposRef(tipo);
   const v: EquipSelX = valor ?? { descricao: "", custo: 0 };
   const upd = (p: Partial<EquipSelX>) => onChange({ ...v, ...p });
   return (
@@ -588,8 +590,22 @@ function SelEquip({ nome, tipo, valor, onChange, verCustos }: { nome: string; ti
           value={modo}
           onChange={(ev) => {
             const k = ev.target.value;
-            if (k === "manual") onChange({ ...v, manual: true, catalogoId: undefined });
+            const r = refPorId(k);
+            if (k === "manual") onChange({ ...v, manual: true, catalogoId: undefined, refId: undefined });
             else if (!k) onChange({ descricao: "", custo: 0 });
+            else if (r)
+              onChange({
+                manual: true,
+                refId: r.id,
+                descricao: r.descricao,
+                custo: v.refId || v.manual ? v.custo : 0,
+                potenciaWp: r.potenciaWp,
+                areaM2: r.areaM2,
+                potenciaKw: r.potenciaKw,
+                capacidadeKwh: r.capacidadeKwh,
+                tensaoV: r.tensaoV,
+                garantiaAnos: v.refId || v.manual ? v.garantiaAnos : undefined,
+              });
             else {
               const q = st.equipamentos[k];
               onChange({
@@ -608,13 +624,27 @@ function SelEquip({ nome, tipo, valor, onChange, verCustos }: { nome: string; ti
         >
           <option value="">Selecione…</option>
           <option value="manual">Digitar dados manualmente</option>
-          {lista.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.fabricante} {q.modelo}
-              {q.ficticio ? " (fictício)" : ""}
-            </option>
-          ))}
+          {lista.length > 0 && (
+            <optgroup label="Seu banco de equipamentos">
+              {lista.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.fabricante} {q.modelo}
+                  {q.potenciaWp ? ` · ${q.potenciaWp} Wp` : q.potenciaKw ? ` · ${String(q.potenciaKw).replace(".", ",")} kW` : q.capacidadeKwh ? ` · ${String(q.capacidadeKwh).replace(".", ",")} kWh` : ""}
+                  {q.ficticio ? " (fictício)" : ""}
+                </option>
+              ))}
+            </optgroup>
+          )}
           {v.catalogoId && !st.equipamentos[v.catalogoId] && <option value={v.catalogoId}>{v.descricao} (removido do banco)</option>}
+          {refs.map(([g, itens]) => (
+            <optgroup key={g} label={`Referência: ${g}`}>
+              {itens.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.descricao}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         </select>
       </label>
       {(v.manual || v.catalogoId) && (
@@ -637,6 +667,7 @@ function SelEquip({ nome, tipo, valor, onChange, verCustos }: { nome: string; ti
           {verCustos && <N rotulo="Custo unitário" unidade="R$" valor={v.custo} min={0} onChange={(x) => upd({ custo: x })} dica={v.catalogoId ? "Pode ajustar só nesta proposta" : undefined} />}
         </div>
       )}
+      {v.refId && <p className="sub">Item de referência, sem marca e sem preço: complete a descrição com fabricante e modelo e informe o custo unitário. Para reaproveitar, cadastre-o no banco de equipamentos.</p>}
     </fieldset>
   );
 }

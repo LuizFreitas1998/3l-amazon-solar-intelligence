@@ -9,6 +9,7 @@ import { STATUS, novaProposta } from "./negocio";
 import { EditorProposta } from "./proposta";
 import { dadosExemplo } from "./exemplos";
 import { carregarMunicipios } from "./municipios";
+import { grupos as gruposRef, refPorId } from "./referencia";
 import { N, T, S, Kpi, Aviso, Selo, moeda, num, pct, anos, dataBR, useToast, Confirmar } from "./ui";
 
 type Rota = { pag: "painel" | "propostas" | "proposta" | "clientes" | "equipamentos" | "comissoes" | "configuracoes"; id?: string };
@@ -457,6 +458,27 @@ function Equipamentos() {
           <h2>{st.equipamentos[edit.id] ? "Editar equipamento" : "Novo equipamento"}</h2>
           <div className="g3">
             <S rotulo="Tipo" valor={edit.tipo} opcoes={TIPOS_EQ} onChange={(v) => setEdit({ ...edit, tipo: v })} />
+            <label className="campo">
+              <span>Preencher pela referência (opcional)</span>
+              <select
+                value=""
+                onChange={(ev) => {
+                  const r = refPorId(ev.target.value);
+                  if (r) setEdit({ ...edit, potenciaWp: r.potenciaWp, areaM2: r.areaM2, potenciaKw: r.potenciaKw, capacidadeKwh: r.capacidadeKwh, tensaoV: r.tensaoV, modelo: edit.modelo || r.descricao });
+                }}
+              >
+                <option value="">Escolha uma potência…</option>
+                {gruposRef(edit.tipo).map(([g, itens]) => (
+                  <optgroup key={g} label={g}>
+                    {itens.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.descricao}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
             <T rotulo="Fabricante" valor={edit.fabricante} onChange={(v) => setEdit({ ...edit, fabricante: v })} />
             <T rotulo="Modelo" valor={edit.modelo} onChange={(v) => setEdit({ ...edit, modelo: v })} />
             {edit.tipo === "modulo" && (
