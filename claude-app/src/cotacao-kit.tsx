@@ -1,6 +1,6 @@
 /** Aba Custos: custo do kit pela Aldo Solar e pela Belenus, com destaque do menor preço e escolha pelo usuário. */
 import { useEffect, useMemo, useState } from "react";
-import { FORNECEDORES, candidatosKit, indiceMenor, numeroBR } from "@/lib/catalogo";
+import { FORNECEDORES, candidatosKit, opcoesDeKit, indiceMenor, numeroBR, type CandidatoKit } from "@/lib/catalogo";
 import { itensDoDimensionamento, type CotacaoKit, type EstadoProposta, type ItemKit, type ResultadoProposta } from "@/lib/proposta";
 import { useEstado } from "./store";
 import { useCatalogo, iniciarCatalogo, catalogoVigente, auditar } from "./catalogo-store";
@@ -42,12 +42,30 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
     });
     auditar(`Kit escolhido${codigo ? ` na proposta ${codigo}` : ""}: ${c.fornecedor}`, `${moeda(c.valor)} (${c.origem})`).catch(() => {});
   };
+  const selecionar = (k: CandidatoKit) => {
+    if (k.valor === null) return;
+    const agora = new Date().toISOString();
+    set((x) => {
+      const lista = FORNECEDORES.map((ff) => x.cotacoesKit?.find((c) => c.fornecedor === ff) ?? vazia(ff));
+      x.cotacoesKit = lista.map((c) =>
+        c.fornecedor === k.fornecedor
+          ? { ...c, valor: k.valor, origem: k.origem, referencia: k.chave, consultadoEm: k.consultadoEm, precoConfirmado: k.precoConfirmado, itens: k.itens, escolhida: true, escolhidaEm: agora }
+          : { ...c, escolhida: false, escolhidaEm: undefined },
+      );
+      if (x.custosKit) x.custosKit = { ...x.custosKit, valorKit: { valor: k.valor!, base: "total" } };
+    });
+    auditar(`Kit selecionado${codigo ? ` na proposta ${codigo}` : ""}: ${k.fornecedor}`, `${k.nome}, ${moeda(k.valor)} (${k.origem})`).catch(() => {});
+  };
+  const lista = opcoesDeKit(FORNECEDORES, catalogo, opcoes, kwp);
   const desatualizada = escolhida && valorKit && (valorKit.base !== "total" || Math.abs(valorKit.valor - (escolhida.valor ?? 0)) > 0.005);
 
   return (
     <div className="cot-kit">
+      <h4>Opções de kit (Aldo Solar e Belenus)</h4>
+      <p className="sub">Kits dos dois fornecedores, do menor para o maior preço{kwp > 0 ? ` (os de potência mais próxima de ${kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp primeiro)` : ""}. Veja o conteúdo e selecione: o valor vai para o Valor do Kit e os itens para a proposta.</p>
+      <ListaKits lista={lista} escolhida={escolhida?.referencia} onSelecionar={selecionar} />
       <h4>Custo do kit por fornecedor</h4>
-      <p className="sub">Informe ou puxe do catálogo o custo do kit em cada fornecedor. O menor preço fica destacado; você escolhe qual vai para o Valor do Kit.</p>
+      <p className="sub">Também dá para digitar a cotação de cada fornecedor. O menor preço fica destacado; você escolhe qual vai para o Valor do Kit.</p>
       <div className="cot-grade">
         {cots.map((c, i) => {
           const cands = candidatosKit(c.fornecedor, catalogo, opcoes, kwp);
@@ -103,6 +121,65 @@ export function CotacaoKitFornecedores({ e, set, res, codigo }: { e: EstadoPropo
       )}
       {desatualizada && <p className="sub alerta-txt">O Valor do Kit abaixo foi alterado depois da escolha e não corresponde mais à cotação de {escolhida!.fornecedor}.</p>}
     </div>
+  );
+}
+
+function ListaKits({ lista, escolhida, onSelecionar }: { lista: CandidatoKit[]; escolhida?: string; onSelecionar: (k: CandidatoKit) => void }) {
+  const [aberto, setAberto] = useState<string | null>(null);
+  if (!lista.length)
+    return (
+      <p className="sub kits-vazio">
+        Nenhum kit da Aldo Solar ou da Belenus no catálogo ainda. Importe a tabela ou o print de kits em <a href="#catalogo">Catálogo e orçamento</a>; com a coluna
+        &quot;Composição&quot; (ex.: 8x Módulo 585 W | 1x Inversor 5 kW) o conteúdo de cada kit aparece aqui.
+      </p>
+    );
+  const precos = lista.filter((k) => k.valor !== null && k.valor > 0 && !k.foraDaFaixa).map((k) => k.valor!);
+  const menor = precos.length > 1 ? Math.min(...precos) : null;
+  return (
+    <ul className="kits">
+      {lista.map((k) => {
+        const sel = escolhida === k.chave;
+        const ab = aberto === k.chave;
+        return (
+          <li key={k.chave} className={`kit${sel ? " sel" : ""}`}>
+            <div className="kit-cab">
+              <div className="kit-nome">
+                <Selo cor="cinza">{k.fornecedor}</Selo>
+                {menor !== null && k.valor === menor && <Selo cor="verde">menor preço</Selo>}
+                {sel && <Selo cor="laranja">selecionado</Selo>}
+                <b>{k.nome}</b>
+                <small className="sub">
+                  {k.kwp ? `${k.kwp.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kWp` : "potência não informada"}
+                  {k.foraDaFaixa && ` · ${k.foraDaFaixa} do dimensionado`} · {k.origem} · consulta de {dataHora(k.consultadoEm)}
+                  {k.valor !== null && !k.precoConfirmado && " · preço não confirmado"}
+                </small>
+              </div>
+              <div className="kit-preco">{k.valor === null ? <span className="nao-inf">sem preço</span> : moeda(k.valor)}</div>
+              <div className="kit-acoes">
+                <button className="link" aria-expanded={ab} onClick={() => setAberto(ab ? null : k.chave)}>
+                  {ab ? "Ocultar conteúdo" : `Ver conteúdo (${k.itens.length})`}
+                </button>
+                <button className={sel ? "sec" : ""} disabled={k.valor === null || sel} onClick={() => onSelecionar(k)}>
+                  {sel ? "Selecionado" : "Selecionar"}
+                </button>
+              </div>
+            </div>
+            {ab && (
+              <div className="kit-conteudo">
+                <ul>
+                  {k.itens.map((it, i) => (
+                    <li key={i}>
+                      <b>{it.quantidade.toLocaleString("pt-BR")} {it.unidade || "un"}</b> {it.descricao}
+                    </li>
+                  ))}
+                </ul>
+                {!k.conteudoDetalhado && <p className="sub">O catálogo trouxe só a descrição deste kit. Para listar o conteúdo, importe a tabela com a coluna Composição ou edite os itens depois de selecionar.</p>}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

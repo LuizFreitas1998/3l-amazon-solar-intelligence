@@ -183,6 +183,19 @@ button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc
 .cot-card{border:1px solid var(--linha);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
 .cot-card.menor{border-color:var(--okc);box-shadow:0 0 0 1px var(--okc) inset}
 .cot-card.escolhida{border-color:var(--lar);box-shadow:0 0 0 2px var(--lar) inset}
+.kits{list-style:none;margin:8px 0 16px;padding:0;display:flex;flex-direction:column;gap:8px}
+.kit{border:1px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--card)}
+.kit.sel{border-color:var(--lar);box-shadow:0 0 0 2px var(--lar) inset}
+.kit-cab{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center}
+.kit-nome{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kit-nome b{flex-basis:100%}
+.kit-nome small{flex-basis:100%}
+.kit-preco{font-weight:700;font-size:1.1rem;white-space:nowrap}
+.kit-acoes{display:flex;gap:8px;align-items:center}
+.kit-conteudo{margin-top:10px;padding-top:10px;border-top:1px dashed var(--linha)}
+.kit-conteudo ul{margin:0;padding-left:18px}
+.kits-vazio{padding:12px;border:1px dashed var(--linha);border-radius:12px}
+@media (max-width:700px){.kit-cab{grid-template-columns:1fr}.kit-acoes{flex-wrap:wrap}}
 .cot-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cot-valor{font-size:24px;font-weight:700}
 .alerta-txt{color:var(--lar)}

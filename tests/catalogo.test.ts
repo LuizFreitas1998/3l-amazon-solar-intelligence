@@ -106,3 +106,34 @@ describe("cotação do kit por fornecedor", () => {
     expect(a.itens.map((x) => x.quantidade)).toEqual([10, 1]);
   });
 });
+
+describe("opções de kit com conteúdo", async () => {
+  const { lerComposicao, opcoesDeKit, converterLinhas, lerCsv } = await import("@/lib/catalogo");
+  it("lê a composição escrita em texto", () => {
+    expect(lerComposicao("8x Módulo 585 W; 1 x Inversor 5 kW | (2) String box + 1 un Estrutura cerâmica")).toEqual([
+      { descricao: "Módulo 585 W", quantidade: 8, unidade: "un" },
+      { descricao: "Inversor 5 kW", quantidade: 1, unidade: "un" },
+      { descricao: "String box", quantidade: 2, unidade: "un" },
+      { descricao: "Estrutura cerâmica", quantidade: 1, unidade: "un" },
+    ]);
+    expect(lerComposicao("30 m Cabo solar 6 mm² | 4 pares Conector MC4")).toEqual([
+      { descricao: "Cabo solar 6 mm²", quantidade: 30, unidade: "m" },
+      { descricao: "Conector MC4", quantidade: 4, unidade: "par" },
+    ]);
+    expect(lerComposicao("Cabo solar 4 mm²")).toEqual([{ descricao: "Cabo solar 4 mm²", quantidade: 1, unidade: "un" }]);
+  });
+  it("lista kits dos dois fornecedores com conteúdo, do menor preço, fora da faixa no fim", () => {
+    let n = 0;
+    const conv = (f: string, csv: string) => converterLinhas(lerCsv(csv), { fornecedor: f, origem: "teste", consultadoEm: "2026-12-12T10:00:00Z", confirmado: true, novoId: () => `id${n++}` }).itens;
+    const cat = [
+      ...conv("Aldo Solar", "descricao;preco;potencia_wp;composicao\nKit 4,68 kWp;15000;4680;8x Módulo 585 W; 1x Inversor 5 kW\nKit 10 kWp;24000;10000;"),
+      ...conv("Belenus", "descricao;preco;potencia_wp;composicao\nKit 4,8 kWp;14200;4800;8x Módulo 600 W | 1x Inversor 5 kW | 1x Estrutura"),
+    ];
+    const l = opcoesDeKit(["Aldo Solar", "Belenus"], cat, [], 4.68);
+    expect(l.map((k) => [k.fornecedor, k.valor])).toEqual([["Belenus", 14200], ["Aldo Solar", 15000], ["Aldo Solar", 24000]]);
+    expect(l[0].itens).toHaveLength(3);
+    expect(l[0].conteudoDetalhado).toBe(true);
+    expect(l[2].foraDaFaixa).toBe("acima");
+    expect(l[2].conteudoDetalhado).toBe(false);
+  });
+});

@@ -327,7 +327,8 @@ Responda JSON: {"itens":[{"sku":string|null,"marca":string|null,"modelo":string|
 "preco":number|null (preço unitário em reais),"disponibilidade":string|null,"estoque":number|null,"condicoes":string|null,"url":string|null,
 "potencia_wp":number|null,"potencia_kw":number|null,"voc":number|null,"vmp":number|null,"isc":number|null,"imp":number|null,
 "tensao_max_cc":number|null,"mppt_min":number|null,"mppt_max":number|null,"n_mppt":number|null,"corrente_max_mppt":number|null,
-"fases":number|null,"capacidade_kwh":number|null,"tensao":number|null,"secao_mm2":number|null,"conector":string|null,"tipo_telhado":string|null,"unidade":string|null}],
+"fases":number|null,"capacidade_kwh":number|null,"tensao":number|null,"secao_mm2":number|null,"conector":string|null,"tipo_telhado":string|null,"unidade":string|null,
+"composicao":string|null (só para kits: o conteúdo listado, um item por parte, separados por ";", ex.: "8x Módulo X 585 W; 1x Inversor Y 5 kW")}],
 "data_hora_tela":string|null}`;
 
 function Consulta({ fornecedorInicial, podeEscrever, onFechar, onToast }: { fornecedorInicial: string; podeEscrever: boolean; onFechar: () => void; onToast: Toast }) {

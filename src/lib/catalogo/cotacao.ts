@@ -16,8 +16,37 @@ export function indiceMenor(cs: CotacaoBase[]): number | null {
   return m;
 }
 
+/**
+ * Lê o conteúdo de um kit escrito em texto: itens separados por ";", "|", "+" ou quebra de linha,
+ * cada um com quantidade opcional no início ("8x Módulo", "8 x Módulo", "8 un Módulo", "(8) Módulo").
+ */
+export function lerComposicao(texto: string | undefined): { descricao: string; quantidade: number; unidade?: string }[] {
+  if (!texto) return [];
+  return texto
+    .split(/\s*(?:;|\||\n|\s\+\s)\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const m = p.match(/^\(?(\d+(?:[.,]\d+)?)\)?\s*(x|×|un\.?|und\.?|pç|pcs?|unidades?|m|metros?|par(?:es)?|rolos?|kits?)?\s+(.+)$/i);
+      if (!m) return { descricao: p, quantidade: 1, unidade: "un" };
+      const q = Number(m[1].replace(",", "."));
+      const u = (m[2] ?? "").toLowerCase();
+      const unidade = /^m$|^metro/.test(u) ? "m" : /^par/.test(u) ? "par" : /^rolo/.test(u) ? "rolo" : /^kit/.test(u) ? "kit" : "un";
+      return { descricao: m[3].trim(), quantidade: q > 0 ? q : 1, unidade };
+    });
+}
+
 export interface CandidatoKit {
   chave: string; // "item:<id>" | "opcao:<id>"
+  fornecedor: string;
+  /** Nome curto do kit ou da opção de orçamento. */
+  nome: string;
+  /** Potência do kit (kWp), quando informada. */
+  kwp?: number;
+  /** Diferença de potência acima de 15 % em relação ao dimensionado. */
+  foraDaFaixa?: "acima" | "abaixo";
+  /** true quando o conteúdo veio do catálogo (composição) ou do orçamento; false quando só há a descrição. */
+  conteudoDetalhado: boolean;
   rotulo: string;
   valor: number | null;
   origem: string;
@@ -35,15 +64,25 @@ export function candidatosKit(fornecedor: string, catalogo: ItemCatalogo[], opco
   const kits = catalogo
     .filter((i) => i.fornecedor === fornecedor && i.categoria === "kit")
     .sort((a, b) => Math.abs((a.esp.potenciaWp ?? 0) / 1000 - kwp) - Math.abs((b.esp.potenciaWp ?? 0) / 1000 - kwp) || (a.preco ?? Infinity) - (b.preco ?? Infinity))
-    .map<CandidatoKit>((i) => ({
+    .map<CandidatoKit>((i) => {
+      const comp = lerComposicao(i.esp.composicao);
+      const kwpKit = i.esp.potenciaWp ? i.esp.potenciaWp / 1000 : undefined;
+      const fora = kwpKit && kwp > 0 && Math.abs(kwpKit - kwp) / kwp > 0.15 ? (kwpKit > kwp ? "acima" : "abaixo") : undefined;
+      return {
       chave: `item:${i.id}`,
+      fornecedor,
+      nome: i.marca && !i.descricao.toLowerCase().includes(i.marca.toLowerCase()) ? `${i.marca} ${i.descricao}` : i.descricao,
+      kwp: kwpKit,
+      foraDaFaixa: fora,
+      conteudoDetalhado: comp.length > 0,
       rotulo: `Kit do catálogo: ${i.descricao}${i.esp.potenciaWp ? ` (${(i.esp.potenciaWp / 1000).toFixed(2).replace(".", ",")} kWp${kwp > 0 && Math.abs(i.esp.potenciaWp / 1000 - kwp) / kwp > 0.15 ? `, ${i.esp.potenciaWp / 1000 > kwp ? "acima" : "abaixo"} do dimensionado` : ""})` : ""}`,
       valor: i.preco,
       origem: `Catálogo ${fornecedor}${i.sku ? `, SKU ${i.sku}` : ""}`,
       consultadoEm: i.consultadoEm,
       precoConfirmado: i.precoStatus === "confirmado",
-      itens: [{ descricao: [i.marca, i.descricao].filter(Boolean).join(" "), quantidade: 1, unidade: i.esp.unidade ?? "un" }],
-    }));
+      itens: comp.length ? comp : [{ descricao: [i.marca, i.descricao].filter(Boolean).join(" "), quantidade: 1, unidade: i.esp.unidade ?? "un" }],
+      };
+    });
   const ops = opcoes
     .map((o): CandidatoKit | null => {
       const linhas = o.linhas.filter((l) => l.item.fornecedor === fornecedor);
@@ -52,6 +91,9 @@ export function candidatosKit(fornecedor: string, catalogo: ItemCatalogo[], opco
       const exclusiva = linhas.length === o.linhas.length;
       return {
         chave: `opcao:${o.id}`,
+        fornecedor,
+        nome: `Orçamento "${o.nome}"${exclusiva ? "" : ` (itens ${fornecedor})`}`,
+        conteudoDetalhado: true,
         rotulo: `Opção de orçamento "${o.nome}"${exclusiva ? "" : ` (só os itens ${fornecedor})`}${r.itensSemPreco.length ? `, ${r.itensSemPreco.length} item(ns) sem preço` : ""}`,
         valor: r.totalEquipamentos > 0 ? r.totalEquipamentos : null,
         origem: `Orçamento "${o.nome}"`,
@@ -62,4 +104,11 @@ export function candidatosKit(fornecedor: string, catalogo: ItemCatalogo[], opco
     })
     .filter((x): x is CandidatoKit => !!x);
   return [...kits, ...ops];
+}
+
+/** Todos os kits dos fornecedores (catálogo e orçamentos), do menor para o maior preço; sem preço ficam no fim. */
+export function opcoesDeKit(fornecedores: readonly string[], catalogo: ItemCatalogo[], opcoes: OpcaoEquipamentos[], kwp: number): CandidatoKit[] {
+  return fornecedores
+    .flatMap((f) => candidatosKit(f, catalogo, opcoes, kwp))
+    .sort((a, b) => (a.foraDaFaixa ? 1 : 0) - (b.foraDaFaixa ? 1 : 0) || (a.valor ?? Infinity) - (b.valor ?? Infinity));
 }

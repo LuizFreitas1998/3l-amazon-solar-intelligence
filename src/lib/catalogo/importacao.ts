@@ -97,6 +97,7 @@ const COLUNAS: Record<string, string[]> = {
   tipoTelhado: ["telhado", "tipo_telhado", "cobertura", "tipo_estrutura"],
   modulosPorConjunto: ["modulos_por_conjunto", "qtd_modulos", "modulos"],
   unidade: ["unidade", "un", "und"],
+  composicao: ["composicao", "conteudo", "conteudo_do_kit", "itens_do_kit", "componentes", "itens_kit", "composicao_do_kit"],
 };
 
 function pegar(l: Record<string, string>, chave: string): string | undefined {
@@ -183,6 +184,8 @@ export function converterLinhas(
     if (con) esp.conector = con;
     const tel = pegar(l, "tipoTelhado");
     if (tel) esp.tipoTelhado = tel;
+    const comp = pegar(l, "composicao");
+    if (comp) esp.composicao = comp.trim();
     const un = pegar(l, "unidade");
     if (un) esp.unidade = un;
     const preco = numeroBR(pegar(l, "preco"));

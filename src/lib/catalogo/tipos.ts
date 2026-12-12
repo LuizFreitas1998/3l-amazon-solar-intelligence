@@ -63,6 +63,7 @@ export interface Especificacoes {
   conector?: string; // ex.: "MC4"
   tipoTelhado?: string; // estrutura: cerâmico, fibrocimento, metálico, laje, solo…
   modulosPorConjunto?: number; // estrutura: módulos atendidos por unidade
+  composicao?: string; // kit: conteúdo, ex.: "8x Módulo 585 W; 1x Inversor 5 kW; 1x Estrutura"
   unidade?: string; // un, m, rolo, par…
   metrosPorUnidade?: number; // cabo vendido em rolo
 }
