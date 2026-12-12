@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { CotacaoKitFornecedores } from "./cotacao-kit";
-import { calcularProposta, itensDoDimensionamento, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
+import { calcularProposta, type EquipSel, type EstadoProposta, type ResultadoProposta } from "@/lib/proposta";
 import { CAMPOS_CUSTOS_INSTALACAO, parametrosCustosVazios, custosKitVazios } from "@/lib/engine/bom";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
 import { CATEGORIAS, type CategoriaCusto } from "@/lib/engine/pricing";
@@ -999,17 +999,12 @@ function AbaResultado({ e, res, verCustos }: { e: EstadoProposta; res: Resultado
       {(() => {
         const esc = e.cotacoesKit?.find((c) => c.escolhida);
         const doKit = (esc?.itens ?? []).filter((i) => i.descricao.trim());
-        const itens = doKit.length ? doKit : itensDoDimensionamento(e, res);
-        if (!itens.length) return null;
+        if (!doKit.length) return null;
         return (
           <>
-            <h3>{doKit.length ? `Itens do kit (${esc!.fornecedor})` : "Itens do kit"}</h3>
-            <p className="sub">
-              {doKit.length
-                ? "Composição do kit escolhido em Custos e preço. É esta lista que sai na proposta em PDF."
-                : "Nenhum kit com itens foi escolhido em Custos e preço; a lista mostra os equipamentos do dimensionamento."}
-            </p>
-            <Tabela cab={["Qtd.", "Unid.", "Item"]} linhas={itens.map((i) => [int(i.quantidade), i.unidade || "un", i.descricao])} />
+            <h3>{`Itens do kit (${esc!.fornecedor})`}</h3>
+            <p className="sub">Composição do kit escolhido em Custos e preço. É esta lista que sai na proposta em PDF.</p>
+            <Tabela cab={["Qtd.", "Unid.", "Item"]} linhas={doKit.map((i) => [int(i.quantidade), i.unidade || "un", i.descricao])} />
           </>
         );
       })()}
