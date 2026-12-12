@@ -11,7 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
-    "catalogo:atualizar": "tsx --conditions=react-server scripts/atualizar-catalogos.ts"
+    "catalogo:atualizar": "tsx --conditions=react-server scripts/atualizar-catalogos.ts",
+    "db:gerar": "tsx scripts/gerar-banco.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
