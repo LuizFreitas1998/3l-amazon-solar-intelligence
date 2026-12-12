@@ -59,7 +59,7 @@ function useKits(e: EstadoProposta, set: SetE, kwp: number, codigo?: string) {
 /** Aba Equipamentos: a plataforma escolhe o kit (menor preço na potência necessária); o usuário pode trocar. */
 export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: EstadoProposta; set: SetE; res: ResultadoProposta; codigo?: string; podeEscrever: boolean }) {
   const necessario = res.onGrid?.kwpNecessario ?? res.offGrid?.kwpNecessario ?? res.kwp;
-  const { lista, escolhida, selecionar, remover, carregando } = useKits(e, set, necessario, codigo);
+  const { lista, escolhida, selecionar, carregando } = useKits(e, set, necessario, codigo);
   const rec = kitRecomendado(lista, necessario);
   const atual = lista.find((k) => k.chave === escolhida?.referencia);
   const tecAtual = atual ? lerKitTecnico(atual.itens) : undefined;
@@ -85,20 +85,15 @@ export function KitsFornecedores({ e, set, res, codigo, podeEscrever }: { e: Est
               ? `Dimensionamento pelo kit: ${e.kitSistema.modulos} módulos de ${fmt(e.equipamentos.modulo.potenciaWp ?? 0)} Wp (${fmt((e.kitSistema.modulos * (e.equipamentos.modulo.potenciaWp ?? 0)) / 1000)} kWp) e ${e.kitSistema.inversores} inversor(es) de ${fmt(e.equipamentos.inversor.potenciaKw ?? 0)} kW.`
               : e.tipo === "off_grid" && tecAtual?.modulo
                 ? "No Off Grid as quantidades saem do perfil de cargas; o módulo e o inversor vêm do kit."
-                : "O conteúdo deste kit não informa a potência do módulo (W) e do inversor (kW): escolha os dois abaixo para o cálculo."}
+                : "O conteúdo deste kit não informa a potência do módulo (W) e do inversor (kW). Inclua na coluna Composição do fornecedor (ex.: “10 x Módulo 550 W | 1 x Inversor 5 kW”) e importe de novo, ou selecione outro kit."}
             {necessario > 0 && ` Potência necessária pelo consumo: ${fmt(necessario)} kWp.`}
           </small>
-          {podeEscrever && (
-            <button className="link" onClick={remover}>
-              Tirar o kit e escolher módulo e inversor avulsos
-            </button>
-          )}
         </div>
       ) : (
         <p className="sub">
           {lista.length
             ? necessario > 0
-              ? "Nenhum kit atende à potência necessária com preço informado: selecione um abaixo ou escolha módulo e inversor avulsos."
+              ? "Nenhum kit atende à potência necessária com preço informado: selecione um abaixo."
               : "Preencha o consumo (aba Dados e consumo) para a plataforma escolher o kit de menor preço na potência necessária."
             : ""}
         </p>

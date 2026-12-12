@@ -562,39 +562,36 @@ const PAPEIS: { chave: "modulo" | "inversor" | "bateria"; nome: string }[] = [
 
 function AbaEquip({ e, set, verCustos, res, codigo }: { e: EstadoProposta; set: (f: (e: EstadoProposta) => void) => void; verCustos: boolean; res: ResultadoProposta; codigo?: string }) {
   const st = useEstado();
-  const papeis = e.tipo === "on_grid" ? PAPEIS.slice(0, 2) : PAPEIS;
-  const peloKit = !!e.kitSistema;
-  const seletores = papeis.map((p) => (
-    <SelEquip
-      key={p.chave}
-      nome={p.chave === "inversor" && e.tipo === "hibrido" ? "Inversor híbrido" : p.nome}
-      tipo={p.chave === "inversor" ? (e.tipo === "on_grid" ? "inversor" : "inversor_offgrid") : p.chave}
-      valor={e.equipamentos[p.chave]}
-      verCustos={verCustos}
-      onChange={(v) =>
-        set((x) => {
-          x.equipamentos[p.chave] = v as EquipSel;
-          // Trocar módulo ou inversor à mão desfaz o dimensionamento pelo kit (o valor do kit continua em Custos).
-          if (p.chave !== "bateria") x.kitSistema = undefined;
-        })
-      }
-    />
-  ));
+  const fmt = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  // Módulo e inversor vêm sempre do kit; só a bateria (backup e Off Grid) continua escolhida aqui.
+  const bateria = PAPEIS.find((p) => p.chave === "bateria")!;
+  const temEquip = !!(e.equipamentos.modulo.descricao || e.equipamentos.inversor.descricao);
   return (
     <div className="aba">
-      {verCustos && <KitsFornecedores e={e} set={set} res={res} codigo={codigo} podeEscrever={st.podeEscrever} />}
-      {peloKit ? (
-        <details className="avulsos">
-          <summary>Módulo e inversor: vêm do kit ({e.equipamentos.modulo.descricao} · {e.equipamentos.inversor.descricao}). Trocar por equipamentos avulsos</summary>
-          <p className="sub">Escolher um módulo ou inversor aqui desfaz o dimensionamento pelo kit: as quantidades passam a ser calculadas pelo consumo.</p>
-          {seletores}
-        </details>
+      {verCustos ? (
+        <KitsFornecedores e={e} set={set} res={res} codigo={codigo} podeEscrever={st.podeEscrever} />
       ) : (
-        <>
-          <h3>Equipamentos avulsos</h3>
-          <p className="intro">Sem kit com módulo e inversor identificados: escolha do banco de equipamentos ou digite os dados manualmente.</p>
-          {seletores}
-        </>
+        <div className="cot-kit">
+          <h3>Kit do sistema</h3>
+          {temEquip ? (
+            <div className="kit-atual">
+              <div>
+                <b>{e.kitSistema?.nome ?? "Equipamentos da proposta"}</b>
+                {e.kitSistema && ` · ${e.kitSistema.fornecedor}`}
+              </div>
+              <small className="sub">
+                {e.kitSistema
+                  ? `${e.kitSistema.modulos} módulos de ${fmt(e.equipamentos.modulo.potenciaWp ?? 0)} Wp e ${e.kitSistema.inversores} inversor(es) de ${fmt(e.equipamentos.inversor.potenciaKw ?? 0)} kW.`
+                  : `${e.equipamentos.modulo.descricao || "módulo não informado"} · ${e.equipamentos.inversor.descricao || "inversor não informado"}`}
+              </small>
+            </div>
+          ) : (
+            <Aviso>Nenhum kit escolhido ainda. O kit é escolhido por um administrador, que vê os preços de custo dos fornecedores.</Aviso>
+          )}
+        </div>
+      )}
+      {e.tipo !== "on_grid" && (
+        <SelEquip nome={bateria.nome} tipo="bateria" valor={e.equipamentos.bateria} verCustos={verCustos} onChange={(v) => set((x) => (x.equipamentos.bateria = v as EquipSel))} />
       )}
       {e.tipo !== "on_grid" && (
         <div className="g3">
