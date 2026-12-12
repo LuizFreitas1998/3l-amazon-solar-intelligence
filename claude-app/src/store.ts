@@ -135,7 +135,31 @@ let db: any = null;
 let sample: any = null;
 let downloads: any = null;
 
+let usuario: any = null;
+let meuIdCache = "";
 export const temIA = () => !!sample;
+/** Acesso ao banco para módulos de dados próprios (catálogo). */
+export const bancoClaude = () => db;
+/** Id opaco de quem está usando (para auditoria); "local" fora do Claude. */
+export async function meuId(): Promise<string> {
+  if (meuIdCache) return meuIdCache;
+  try {
+    meuIdCache = usuario ? String(await usuario.id()) : "local";
+  } catch {
+    meuIdCache = "desconhecido";
+  }
+  return meuIdCache;
+}
+/** Nomes dos usuários pelos ids (resolvidos na hora, nunca gravados). */
+export async function nomesUsuarios(ids: string[]): Promise<Record<string, string>> {
+  if (!usuario?.profiles || !ids.length) return {};
+  try {
+    const ps = await usuario.profiles(ids);
+    return Object.fromEntries(ids.map((i) => [i, ps?.[i]?.name || ""]));
+  } catch {
+    return {};
+  }
+}
 export const temDownloads = () => !!downloads;
 
 export function novoId() {
@@ -168,6 +192,7 @@ export async function iniciar() {
     .use("user")
     .then(async (u: any) => {
       if (!u) return;
+      usuario = u;
       const [dono, editor, escrever] = await Promise.all([u.isOwner(), u.canEdit(), u.can("data.write")]);
       mudar({ verCustos: !!(dono || editor), podeEscrever: escrever !== false });
     })

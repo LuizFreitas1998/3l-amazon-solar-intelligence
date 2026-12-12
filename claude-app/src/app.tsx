@@ -8,16 +8,17 @@ import { calcularProposta } from "@/lib/proposta";
 import { useEstado, iniciar, salvar, excluir, salvarConfig, novoId, type Cliente, type Equipamento, type TipoEquip, type ConfigComercial, type ConfigEmpresa } from "./store";
 import { STATUS, novaProposta, custosConfigurados } from "./negocio";
 import { EditorProposta } from "./proposta";
+import { PaginaCatalogo } from "./catalogo";
 import { dadosExemplo } from "./exemplos";
 import { carregarMunicipios } from "./municipios";
 import { grupos as gruposRef, refPorId, REFERENCIA, type ItemRef } from "./referencia";
 import { N, T, S, Kpi, Aviso, Selo, moeda, num, pct, anos, dataBR, useToast, Confirmar } from "./ui";
 
-type Rota = { pag: "painel" | "propostas" | "proposta" | "clientes" | "equipamentos" | "comissoes" | "configuracoes"; id?: string };
+type Rota = { pag: "painel" | "propostas" | "proposta" | "clientes" | "equipamentos" | "catalogo" | "comissoes" | "configuracoes"; id?: string };
 function lerRota(): Rota {
   const h = location.hash.replace(/^#/, "");
   if (h.startsWith("proposta-")) return { pag: "proposta", id: h.slice(9) };
-  if (["propostas", "clientes", "equipamentos", "comissoes", "configuracoes"].includes(h)) return { pag: h as Rota["pag"] };
+  if (["propostas", "clientes", "equipamentos", "catalogo", "comissoes", "configuracoes"].includes(h)) return { pag: h as Rota["pag"] };
   return { pag: "painel" };
 }
 const ir = (h: string) => {
@@ -29,6 +30,7 @@ const NAV: [Rota["pag"], string][] = [
   ["propostas", "Propostas"],
   ["clientes", "Clientes"],
   ["equipamentos", "Equipamentos"],
+  ["catalogo", "Catálogo e orçamento"],
   ["comissoes", "Comissões"],
   ["configuracoes", "Configurações"],
 ];
@@ -80,6 +82,7 @@ function App() {
         {rota.pag === "proposta" && rota.id && <EditorProposta key={rota.id} id={rota.id} voltar={() => ir("propostas")} />}
         {rota.pag === "clientes" && <Clientes />}
         {rota.pag === "equipamentos" && <Equipamentos />}
+        {rota.pag === "catalogo" && <PaginaCatalogo />}
         {rota.pag === "comissoes" && <Comissoes />}
         {rota.pag === "configuracoes" && <Configuracoes />}
       </main>

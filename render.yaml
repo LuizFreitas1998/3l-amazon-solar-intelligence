@@ -16,6 +16,13 @@ services:
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true
+      # Consulta à Aldo Solar: valores digitados no painel do Render (sync: false = nunca ficam no repositório).
+      - key: ALDO_USERNAME
+        sync: false
+      - key: ALDO_PASSWORD
+        sync: false
+      - key: ALDO_API_URL
+        sync: false
 
 databases:
   - name: 3l-solar-db

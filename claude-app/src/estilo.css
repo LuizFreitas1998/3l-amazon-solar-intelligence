@@ -148,3 +148,27 @@ main{padding:18px 14px 48px}}
 .cat-itens small{color:var(--sub)}
 .cat-itens small.ok{color:var(--okc);font-weight:600;padding:0 6px}
 .cat-itens li>small,.cat-itens li>button{white-space:nowrap}
+.catalogo-pag .cab-lista .acoes{display:flex;gap:8px;flex-wrap:wrap}
+.consulta .abas-mini{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.consulta .abas-mini button{min-height:38px}
+.previa{margin-top:14px}
+.check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:14px}
+.check input{margin-top:3px}
+.filtros-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px}
+.filtros-cat .busca{grid-column:span 2}
+.cat-res td{vertical-align:top}
+.cat-res b{font-weight:600}
+.add-qtd{display:inline-flex;gap:4px;align-items:center}
+.add-qtd input,.qtd{width:68px;min-height:36px}
+.nao-inf{color:var(--sub);font-style:italic}
+.tab.comp th[scope],.tab.comp tbody th{text-align:left;color:var(--sub);font-weight:600;white-space:nowrap}
+.tab.comp td,.tab.comp thead th{min-width:160px;vertical-align:top}
+.tab.compacta{margin-top:10px}
+.tab.compacta td.num{text-align:right}
+.verif,.sugest,.hist{list-style:none;padding:0;margin:6px 0}
+.verif li,.sugest li,.hist li{padding:7px 0;border-bottom:1px dashed var(--linha);font-size:14px}
+.sugest li{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.selo.cinza{background:light-dark(#ececec,#2a2f2c);color:var(--sub)}
+.ajuste{border-color:var(--lar)}
+button.sec.perigo{color:var(--erc);background:transparent;border-color:var(--erc)}
+@media (max-width:700px){.filtros-cat .busca{grid-column:1/-1}.sugest li{flex-direction:column;align-items:flex-start}}
