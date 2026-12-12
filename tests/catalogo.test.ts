@@ -150,7 +150,7 @@ describe("kit como base do sistema", async () => {
     expect(lerKitTecnico(lerComposicao("Kit fotovoltaico 5 kWp")).modulo).toBeUndefined();
   });
   it("recomenda o menor preço na faixa de potência", () => {
-    const k = (chave: string, kwp: number, valor: number) => ({ chave, fornecedor: "x", nome: chave, kwp, valor, origem: "", precoConfirmado: true, conteudoDetalhado: true, itens: [] });
+    const k = (chave: string, kwp: number, valor: number) => ({ chave, rotulo: chave, fornecedor: "x", nome: chave, kwp, valor, origem: "", precoConfirmado: true, conteudoDetalhado: true, itens: [] });
     const l = [k("a", 4.68, 15300), k("b", 4.8, 14900), k("c", 4.2, 12000), k("d", 10, 24000)];
     expect(kitRecomendado(l, 4.6)?.chave).toBe("b");
     expect(kitRecomendado(l, 8)?.chave).toBe("d");
