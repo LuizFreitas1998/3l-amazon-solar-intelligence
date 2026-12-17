@@ -2,6 +2,14 @@
 import { useMemo, useState, useTransition } from "react";
 import { calcularProposta, type EstadoProposta, type EquipSel, type ResultadoProposta } from "@/lib/proposta";
 import type { ResumoPreco } from "@/lib/redacao";
+
+/** As mensagens do motor citam as abas da versão Claude; aqui o kit fica em Dimensionamento e os dados em Consumo e irradiação. */
+const abasDestaVersao = (m: string) =>
+  m
+    .replace("Selecione o kit do sistema na aba Equipamentos (ele define o módulo e o inversor).", "Selecione o módulo e o inversor na aba Dimensionamento.")
+    .replace("Preencha o consumo (aba Dados e consumo) para a plataforma sugerir o kit de menor preço.", "Preencha o consumo mensal na aba Consumo e irradiação.")
+    .replace(/aba Equipamentos/g, "aba Dimensionamento")
+    .replace(/aba Dados e consumo/g, "aba Consumo e irradiação");
 import { MESES, DISPONIBILIDADE_KWH, type Perdas } from "@/lib/engine/ongrid";
 import { TECNOLOGIAS_BATERIA, type Carga } from "@/lib/engine/offgrid";
 import { CATEGORIAS, type BaseIncidencia, type CategoriaCusto, type Percentual } from "@/lib/engine/pricing";
@@ -105,7 +113,7 @@ export function EditorProposta(props: {
       {msg && <div className="mb-4"><Aviso tipo={msg.tipo}>{msg.texto}</Aviso></div>}
       {props.bloqueada && <div className="mb-4"><Aviso tipo="info">Venda aprovada: esta proposta está congelada. Para alterar, gere uma revisão.</Aviso></div>}
       {r.erros.length > 0 && (
-        <div className="mb-4"><Aviso tipo="alerta"><b>Pendências:</b> {r.erros.join(" ")}</Aviso></div>
+        <div className="mb-4"><Aviso tipo="alerta"><b>Pendências:</b> {r.erros.map(abasDestaVersao).join(" ")}</Aviso></div>
       )}
 
       {aba === "dados" && <AbaDados e={e} up={up} ro={ro} coordenadas={props.coordenadas} setMsg={setMsg} />}

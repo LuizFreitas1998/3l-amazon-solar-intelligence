@@ -4,7 +4,7 @@ import type { EstadoProposta } from "@/lib/proposta";
 import type { OnGridResult } from "@/lib/engine/ongrid";
 import type { OffGridResult } from "@/lib/engine/offgrid";
 import type { PrecificacaoResult, ItemCusto } from "@/lib/engine/pricing";
-import { CATEGORIAS } from "@/lib/engine/pricing";
+import { CATEGORIAS, ROTULO_BASE } from "@/lib/engine/pricing";
 import type { ViabilidadeResult } from "@/lib/engine/viability";
 import { MESES } from "@/lib/engine/ongrid";
 import { moeda, num, int, pct, anos, data } from "@/lib/format";
@@ -262,7 +262,7 @@ export function PropostaPDF(d: DadosPDF) {
             {v.mensagens.map((m) => <Text key={m} style={s.aviso}>{m}</Text>)}
             <Text style={s.h2}>Fluxo de caixa projetado ({v.fluxos.length} anos)</Text>
             <Tabela
-              colunas={["Ano", "Geração (kWh)", "Economia", "Custos O&M", "Fluxo", "Acumulado"]}
+              colunas={["Ano", "Geração (kWh)", "Economia", "O&M e trocas", "Fluxo", "Acumulado"]}
               larguras={[10, 18, 18, 18, 18, 18]}
               linhas={[["0", "—", "—", "—", moeda(-(pr?.precoFinal ?? 0)), moeda(-(pr?.precoFinal ?? 0))], ...v.fluxos.map((l) => [String(l.ano), int(l.geracao), moeda(l.economia), moeda(l.opex + l.substituicoes), moeda(l.fluxo), moeda(l.acumulado)])]}
             />
@@ -287,7 +287,7 @@ export function PropostaPDF(d: DadosPDF) {
             linhas={d.itens.map((i) => [CATEGORIAS[i.categoria].nome, i.descricao, num(i.quantidade, 2), moeda(i.custoUnitario), moeda(i.quantidade * i.custoUnitario)])} />
           <Kpis itens={[["Custo direto (c/ contingência)", moeda(pr.custoDireto)], ["Custo indireto", moeda(pr.custoIndireto)], ["Custo total", moeda(pr.custoTotal)], ["Custo por kWp", moeda(pr.custoPorKwp)]]} />
           <Text style={s.h2}>Tributos, comissões e taxas</Text>
-          <Tabela colunas={["Item", "Base", "Alíquota"]} larguras={[50, 25, 25]} linhas={e.comercial.percentuais.map((p) => [p.nome, p.base, pct(p.aliquota, 2)])} />
+          <Tabela colunas={["Item", "Base", "Alíquota"]} larguras={[50, 25, 25]} linhas={e.comercial.percentuais.map((p) => [p.nome, ROTULO_BASE[p.base] ?? p.base, pct(p.aliquota, 2)])} />
           <Text style={s.h2}>Demonstração de resultado</Text>
           <Tabela colunas={["Linha", "Valor", "% da receita"]} larguras={[50, 25, 25]} linhas={[
             ["Receita bruta", moeda(pr.dre.receitaBruta), "100,0 %"], ["(-) Tributos sobre receita", moeda(-pr.dre.deducoes), pct(pr.dre.deducoes / pr.dre.receitaBruta)],

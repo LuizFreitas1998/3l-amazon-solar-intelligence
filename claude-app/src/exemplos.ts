@@ -24,7 +24,7 @@ export const CUSTOS_DEMO: ParametrosCustos = {
   garantiaPctKit: 0.01,
 };
 
-/** Padrão FICTÍCIO do modelo por kit (sem valor do kit: usa o custo dos equipamentos de exemplo). */
+/** Padrão FICTÍCIO do modelo por kit. O valor do kit é obrigatório; cada exemplo define o seu abaixo. */
 export const KIT_DEMO: CustosKit = {
   valorKit: { valor: 0, base: "total" },
   desenvolvimentoProjeto: { valor: 1200, base: "total" },
@@ -75,6 +75,9 @@ export function dadosExemplo(agora = new Date().toISOString()) {
   e2.consumoMensal = [6200, 6000, 6400, 6500, 6800, 7000, 7200, 7300, 7100, 6900, 6700, 6500];
   e2.onGrid = { ...e2.onGrid, tipoLigacao: "trifasico", tarifaKwh: tarifa(0.37, 0.4), fioBKwh: fioB(0.19), cip: 120, simultaneidade: 0.55 };
   e2.equipamentos = { modulo: sel("demo-mod-610"), inversor: sel("demo-inv-50k") };
+  // Valores de kit FICTÍCIOS (sem eles a proposta fica com pendência e não gera PDF).
+  e1.custosKit!.valorKit = { valor: 2100, base: "kwp" };
+  e2.custosKit!.valorKit = { valor: 1900, base: "kwp" };
   const e3 = base("off_grid");
   e3.offGrid = {
     ...e3.offGrid,
@@ -88,6 +91,7 @@ export function dadosExemplo(agora = new Date().toISOString()) {
     ],
   };
   e3.equipamentos = { modulo: sel("demo-mod-585"), inversor: sel("demo-off-5k"), bateria: sel("demo-bat-48") };
+  e3.custosKit!.valorKit = { valor: 36900, base: "total" };
   const defs: [string, string, EstadoProposta, string, string][] = [
     ["demo-prop-1", "demo-cli-res", e1, "aprovada", "30 % de sinal na assinatura, 60 % na entrega dos equipamentos e 10 % após a homologação."],
     ["demo-prop-2", "demo-cli-com", e2, "negociacao", "Financiamento bancário ou 40 % de entrada + 3 parcelas."],

@@ -8,6 +8,7 @@ import { lerTextos } from "@/lib/textos";
 import { Cabecalho, Selo, Aviso } from "@/components/ui";
 import { BASES_COMISSAO } from "@/lib/engine/commissions";
 import { dataHora } from "@/lib/format";
+import { ROTULO_BASE } from "@/lib/engine/pricing";
 import { criarUsuario, alternarUsuario, salvarComercial, salvarPremissas, salvarTextos, salvarCustosInstalacao, salvarChaveIA, removerChaveIA } from "./actions";
 import { statusChaveAnthropic } from "@/lib/ai/chave";
 
@@ -76,7 +77,7 @@ export default async function Configuracoes() {
             <label key={k as string} className="block"><span className="rotulo">{r as string}</span><input name={k as string} defaultValue={p100(v as number)} className="input" /></label>
           ))}
           {com.percentuais.map((p, i) => (
-            <label key={i} className="block"><span className="rotulo">{p.nome} · base {p.base} (%)</span><input name={`pct_${i}`} defaultValue={p100(p.aliquota)} className="input" /></label>
+            <label key={i} className="block"><span className="rotulo">{p.nome} · base {(ROTULO_BASE[p.base] ?? p.base).toLowerCase()} (%)</span><input name={`pct_${i}`} defaultValue={p100(p.aliquota)} className="input" /></label>
           ))}
           <div className="col-span-2 mt-2 text-sm font-semibold">Regra de comissão padrão</div>
           <input name="regraNome" defaultValue={com.regrasComissao[0]?.nome} className="input" />
