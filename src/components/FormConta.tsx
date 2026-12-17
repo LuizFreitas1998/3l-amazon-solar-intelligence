@@ -3,6 +3,9 @@ import { useMemo, useState } from "react";
 import { CAMPOS_CONTA, derivadosConta, type DadosConta } from "@/lib/domain";
 import { moeda, num, parseNum } from "@/lib/format";
 
+/** Texto mostrado para opções gravadas sem acento. */
+const ROTULO_OPCAO: Record<string, string> = { monofasico: "Monofásico", bifasico: "Bifásico", trifasico: "Trifásico" };
+
 function paraTexto(v: unknown, tipo: string) {
   if (v == null || v === "") return "";
   if (tipo === "percentual") return num((v as number) * 100, 2);
@@ -65,7 +68,7 @@ export function FormConta({
                         className={`input ${cls}`}
                       >
                         <option value="">Não identificado</option>
-                        {c.opcoes.map((o) => <option key={o}>{o}</option>)}
+                        {c.opcoes.map((o) => <option key={o} value={o}>{ROTULO_OPCAO[o] ?? o}</option>)}
                       </select>
                     ) : (
                       <input

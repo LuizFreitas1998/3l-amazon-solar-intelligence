@@ -20,6 +20,8 @@ export async function falharUsuario(msg: string, destino?: string): Promise<neve
   }
   const u = new URL(alvo, "http://x");
   u.searchParams.set("erro", msg);
+  // Marca cada falha: o mesmo erro repetido volta a aparecer mesmo depois de o aviso anterior sumir.
+  u.searchParams.set("en", String(Date.now()));
   redirect(u.pathname + u.search);
 }
 

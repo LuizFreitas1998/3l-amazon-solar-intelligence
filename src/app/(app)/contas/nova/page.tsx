@@ -4,6 +4,7 @@ import { exigirSessao } from "@/lib/session";
 import { Cabecalho, Aviso } from "@/components/ui";
 import { FormConta } from "@/components/FormConta";
 import { criarConta } from "../actions";
+import { CampoArquivoConta } from "@/components/CampoArquivoConta";
 import { iaDisponivel } from "@/lib/ai/conta";
 
 export default async function NovaConta({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
@@ -35,7 +36,7 @@ export default async function NovaConta({ searchParams }: { searchParams: Promis
           </div>
           <div>
             <label className="rotulo">Documento original</label>
-            <input type="file" name="arquivo" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" capture="environment" className="input" />
+            <CampoArquivoConta />
           </div>
           <div className="md:col-span-3">
             {ia ? (

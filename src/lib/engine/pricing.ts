@@ -45,6 +45,9 @@ export interface ItemCusto {
   custoUnitario: number;
 }
 
+/** Nome de cada base de incidência para telas e PDFs. */
+export const ROTULO_BASE: Record<string, string> = { receita: "Receita total", servicos: "Parcela de serviços", materiais: "Parcela de materiais", lucro: "Lucro" };
+
 export type BaseIncidencia = "receita" | "servicos" | "materiais" | "lucro";
 
 export interface Percentual {

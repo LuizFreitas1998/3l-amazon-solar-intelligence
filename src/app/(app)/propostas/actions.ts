@@ -19,7 +19,7 @@ function assinaturaTecnica(e: EstadoProposta) {
 }
 
 function falhar(id: number, msg: string): never {
-  redirect(`/propostas/${id}?erro=${encodeURIComponent(msg)}`);
+  redirect(`/propostas/${id}?erro=${encodeURIComponent(msg)}&en=${Date.now()}`);
 }
 
 async function custoEquip(id?: number) {

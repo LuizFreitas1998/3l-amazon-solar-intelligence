@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 
@@ -8,10 +9,32 @@ export function AvisoErroUrl() {
   const pathname = usePathname();
   const router = useRouter();
   const erro = sp.get("erro");
-  if (!erro) return null;
+  const marca = erro ? `${sp.get("en") ?? ""}|${erro}` : null;
+  // O aviso vale para a ação que falhou: some quando a pessoa envia o próximo formulário.
+  const [oculto, setOculto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!marca) return;
+    const aoEnviar = () => setOculto(marca);
+    document.addEventListener("submit", aoEnviar, true);
+    return () => document.removeEventListener("submit", aoEnviar, true);
+  }, [marca]);
+  // Depois do envio, tira o erro do endereço (sem recarregar) para ele não voltar ao atualizar a página.
+  useEffect(() => {
+    if (!marca || oculto !== marca) return;
+    const t = setTimeout(() => {
+      const q = new URLSearchParams(window.location.search);
+      if (`${q.get("en") ?? ""}|${q.get("erro")}` !== marca) return;
+      q.delete("erro");
+      q.delete("en");
+      router.replace(pathname + (q.size ? `?${q}` : ""), { scroll: false });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [marca, oculto, pathname, router]);
+  if (!erro || oculto === marca) return null;
   const fechar = () => {
     const q = new URLSearchParams(sp.toString());
     q.delete("erro");
+    q.delete("en");
     router.replace(pathname + (q.size ? `?${q}` : ""), { scroll: false });
   };
   return (
